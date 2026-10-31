@@ -1,0 +1,1367 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<title>NarraLith — maqueta P(c)</title>
+<link rel="stylesheet" href="maqueta.css">
+<link rel="stylesheet" href="wb2.css">
+</head>
+<body>
+
+<!-- ============ Pantalla de inicio ============ -->
+<div id="s-inicio" class="screen">
+  <div class="inicio">
+    <div class="logo">NarraLith</div>
+    <div>
+      <h2>Proyectos recientes</h2>
+      <div class="reciente" data-ir="manuscrito" data-nota="Abre el proyecto y restaura sus pestañas, la activa y sus borradores">
+        <div><b>Proyecto1</b><br><span class="gris chico">data\projects\Proyecto1 · hace 2 horas</span></div>
+        <span class="sep"></span><button data-cierra data-nota="Quita el proyecto de la lista; no borra nada del disco">Quitar</button>
+      </div>
+      <div class="reciente" data-ir="manuscrito" data-nota="Proyecto fuera de data/: cualquier carpeta se puede abrir">
+        <div><b>Proyecto2</b><br><span class="gris chico">D:\Escritos\Proyecto2 · ayer</span></div>
+        <span class="sep"></span><button data-cierra>Quitar</button>
+      </div>
+      <div class="reciente" data-nota="Si la carpeta ya no está, se muestra marcada en vez de desaparecer">
+        <div><b>Proyecto3</b> <span class="etq">no se encuentra la carpeta</span><br><span class="gris chico">E:\USB\Proyecto3 · hace 3 meses</span></div>
+        <span class="sep"></span><button data-cierra>Buscar…</button><button data-cierra>Quitar</button>
+      </div>
+    </div>
+    <div>
+      <h2>Empezar</h2>
+      <div class="fila">
+        <button data-nota="Abrir cualquier carpeta como proyecto: crea .narralith/ sin tocar tus archivos">Abrir carpeta…</button>
+      </div>
+      <h3>Crear proyecto</h3>
+      <div class="form">
+        <span>Nombre</span><input value="Proyecto4" autocomplete="off">
+        <span>Dónde</span><select data-nota="Por defecto dentro de data/projects/; o en cualquier carpeta"><option>data/projects/ (junto a la app)</option><option>Elegir carpeta…</option></select>
+        <span>Plantilla</span><select data-nota="Básica: Personajes (Protagonistas, Antagonistas, Secundarios, Incidentales), Ubicaciones y Eventos; el resto se agrega del catálogo cuando haga falta. En blanco: solo Manuscrito/, Worldbuilding/ e Imagenes/"><option>Básica</option><option>En blanco</option></select>
+        <span>Calendario</span><select data-nota="Preset de calendario: demostración (gregoriano), en blanco o uno tuyo guardado"><option>Demostración (gregoriano)</option><option>En blanco</option><option>Preset: Calendario1</option></select>
+        <span>Colores de carpetas</span><select><option>De fábrica</option><option>Preset: Preset1</option></select>
+      </div>
+      <button data-ir="manuscrito" data-nota="Crea la carpeta del proyecto y lo abre">Crear y abrir</button>
+      <div class="fila chico" style="margin-top:24px">
+        <span>Idioma</span><select><option>Español</option><option>English</option></select>
+        <span>Tema</span><select><option>Oscuro</option><option>Claro</option></select>
+        <span class="sep"></span><span class="gris" data-nota="Hay una carpeta data/ junto al .exe: todo se guarda ahí">Modo portable</span>
+      </div>
+    </div>
+  </div>
+</div>
+
+<!-- ============ App ============ -->
+<div id="app">
+  <nav class="nav">
+    <div class="nav-cab"><button class="ico" data-clase-app="sin-exp" title="Mostrar u ocultar el explorador" data-nota="Mostrar u ocultar el explorador (siempre el primero, a la altura de la barra superior)">☰</button></div>
+    <button class="ico" data-mod="ms" data-ir="manuscrito" title="Manuscrito" data-nota="Manuscrito: tus capítulos. Deja el cursor encima para ver el nombre">✎</button>
+    <button class="ico" data-mod="wb2" data-ir="wb2" title="Worldbuilding" data-nota="Worldbuilding: árbol de nodos (categorías, subcategorías y fichas), catálogo para añadir y campos que se agregan y se quitan">◈</button>
+    <button class="ico" data-mod="tl" data-ir="timeline" title="Línea de tiempo" data-nota="Línea de tiempo">↦</button>
+    <button class="ico" data-mod="cal" data-ir="calendario" title="Calendario" data-nota="Calendario del proyecto">▦</button>
+    <button class="ico" data-mod="map" data-ir="mapas" title="Mapas" data-nota="Mapas del mundo">⌖</button>
+    <button class="ico" data-mod="gr" data-ir="grafo" title="Grafo" data-nota="Grafo de relaciones (etapa de extras)">⋈</button>
+    <div class="abajo">
+      <button class="ico" data-mod="al" data-ir="alertas" title="Alertas" data-nota="Panel de alertas: enlaces rotos, huérfanos, fechas obsoletas, incoherencias. El número es el contador">⚠<i class="badge">5</i></button>
+      <button class="ico" data-mod="ver" data-ir="versiones" title="Versiones" data-nota="Versiones: cambios sin guardar, historial local y GitHub">⎇</button>
+      <button class="ico" data-mod="aj" data-ir="ajustes" title="Ajustes" data-nota="Ajustes de la app y del proyecto">⚙</button>
+    </div>
+  </nav>
+
+  <aside class="explorador">
+    <div class="exp-cab">
+      <b class="t-ms">MANUSCRITO</b><b class="t-wb2">WORLDBUILDING</b><b class="t-todo">PROYECTO</b>
+      <span class="sep"></span>
+      <button id="btn-todo" data-todo>▤</button>
+      <button class="solo-wb2" data-w2="ficha" data-nota="Nueva ficha en la categoría elegida: nace con los campos de esa carpeta">+</button>
+      <button class="solo-wb2" data-w2="anadir" title="Añadir" data-nota="Añadir: categorías, subcategorías y grupos, sin límites y donde quieras. Siempre la misma ventana">+▢</button>
+      <button class="no-wb2" data-nota="Nuevo archivo: aparece en la lista y escribes el nombre ahí mismo (como VS Code)">+</button>
+      <button class="no-wb2" data-nota="Nueva carpeta: aparece en la lista y escribes el nombre ahí mismo (como VS Code)">+▢</button>
+      <button id="btn-plegar" data-plegar>⇈</button>
+    </div>
+    <ul class="arbol" data-nota="Clic derecho: nuevo, renombrar, borrar (va a la papelera, con confirmación), abrir en Windows. Arrastrar para mover o reordenar (orden manual, se guarda en el proyecto)">
+      <li class="r-ms"><span class="c">Manuscrito</span>
+        <ul>
+          <li><span class="f">Capítulo 1</span></li>
+          <li><span class="f">Capítulo 2</span></li>
+          <li><a class="f punto" href="#manuscrito">Capítulo 3</a></li>
+          <li><span class="f">Capítulo 4</span></li>
+        </ul>
+      </li>
+      <li class="r-wb2" id="raiz-wb2"></li>
+      <li class="r-img"><span class="c">Imagenes</span>
+        <ul><li class="plegada"><span class="c">Personajes</span></li><li class="plegada"><span class="c">Ubicaciones</span></li><li class="plegada"><span class="c">Pegadas</span></li></ul>
+      </li>
+    </ul>
+    <div class="exp-pie solo-wb2"><button data-w2="anadir" data-nota="Añadir: siempre la misma ventana. El mismo tipo las veces que quieras, en la carpeta que quieras (por defecto, la elegida en el árbol), con los campos de sus fichas">＋ Añadir</button></div>
+  </aside>
+
+  <div class="rz" data-rz="exp" data-nota="Arrastra para cambiar el ancho del explorador"></div>
+  <main>
+   <div class="panes">
+   <div class="pane pane-principal">
+    <div class="tabs">
+      <div class="lista">
+        <span class="tab modulo activa" id="tab-modulo"></span>
+        <a class="tab" href="#manuscrito" data-nota="Pestaña con cambios sin guardar (el punto). Ctrl+W cierra, Ctrl+Tab pasa a la siguiente">Capítulo 3<span class="punto"></span><span class="x">×</span></a>
+      </div>
+      <button class="solo-pane" data-cerrar-pane data-nota="Cerrar este grupo de pestañas">×</button>
+      <button data-dividir data-nota="Dividir a la derecha, como VS Code (máximo 4 grupos). El borde entre grupos se arrastra">◫</button>
+    </div>
+    <div class="screens">
+
+<!-- ============ Manuscrito ============ -->
+<section id="s-manuscrito" class="screen" data-mod="ms" data-exp="manuscrito" data-panel="ms">
+  <div class="editor">
+    <div class="render prosa">
+      <h1>Capítulo 3</h1>
+      <p>Aquí se escribe la historia. Cada capítulo es un archivo de texto dentro de Manuscrito/. Este párrafo está fuera de todo evento; el de abajo empieza con su cabecera.</p>
+
+      <div class="evento-cab">
+        <span class="chip fuerte" data-abre="fl-evento" data-nota="Nombre del evento: vista previa de su ficha, sin salir del manuscrito">Evento6</span>
+        <span class="chip" data-abre="fl-fecha" data-nota="Fecha del evento: vista previa de la línea de tiempo en esa fecha, y cambiar la fecha">fecha 512-03-10</span>
+        <span class="chip" data-abre="fl-lugar" data-nota="Lugar del evento: vista previa del mapa centrado en Ciudad1, en esa fecha">lugar Ciudad1</span>
+        <span class="chip" data-abre="fl-presentes" data-nota="Presentes (cabecera del evento): vista previa de los personajes, y editarlos">presentes Personaje1, Personaje2</span>
+        <span class="chip" data-abre="fl-ruta" data-nota="Ruta del evento (§7.4): vista previa de los carriles, y cambiarla">ruta Principal</span>
+        <span class="chip" data-nota="[+] agrega una etiqueta; [-] pliega el evento. Borrar el evento pide dos pasos">+ / −</span>
+      </div>
+      <div class="evento">
+        <i class="esq tl"></i><i class="esq tr"></i><i class="esq bl"></i><i class="esq br"></i>
+        <p><a class="enlace" data-abre="fl-ana" data-nota="Enlace [[Personaje1]]: vista previa de la ficha, sin salir del manuscrito">Personaje1</a> es un enlace a una ficha: se escribe entre corchetes dobles y un clic muestra la ficha.
+          <a class="enlace" data-abre="fl-luis">Personaje2</a> también lo es.
+          <span class="sugerencia" data-abre="pop-sugerencia" data-nota="Mención sin enlace: existe la ficha «Personaje3». Clic o Alt+Enter: vincular, ignorar aquí o no sugerir esta palabra">Personaje3</span> está escrito sin enlace: existe esa ficha, así que la app sugiere vincularlo.</p>
+        <p><a class="enlace roto" data-abre="pop-roto" data-nota="Enlace roto: [[Personaje5]] no existe. Clic: crear la ficha (el enlace se arregla solo) o corregirlo">Personaje5</a> es un enlace roto: esa ficha no existe. Se crea desde aquí y el enlace se arregla solo.</p>
+        <div class="img-md">
+          <div class="img" style="height:170px; cursor:zoom-in" data-abre="ov-imagen" data-nota="Imagen ![[ciudad1.png]]: se ajusta al ancho del texto; arrastra el borde para fijar el ancho; clic para verla en grande"><span>ciudad1.png</span></div>
+        </div>
+        <p><span class="chip" data-abre="fl-fecha" data-nota="Marca {{time}}: desde aquí cambia la fecha. Clic: vista previa de la timeline y cambiarla">fecha 512-03-12</span>
+          <span class="chip" data-abre="fl-lugar" data-nota="Marca {{place}}: desde aquí cambia el lugar. Clic: vista previa del mapa en ese lugar y fecha">lugar Región2</span><br>
+          Arriba, una imagen insertada en el texto. Estas dos marcas cambian la fecha y el lugar desde aquí, sin cerrar el evento.
+          <a class="enlace" data-abre="fl-ana">Personaje1</a> sigue presente; <span class="sugerencia" data-abre="pop-sugerencia">Ciudad2</span> es otra mención sin enlace.</p>
+        <p>Insertar una imagen es escribir «![» y elegirla de la lista de imágenes del proyecto:
+          <span class="tecleo" data-abre="pop-imagenes" data-nota="(Simulado) Clic = escribir «![»: se abre la lista de imágenes del proyecto">![</span><span class="cursor"></span></p>
+      </div>
+      <div id="tras-evento" data-nota="Texto después del final del evento (el final está en medio del texto)">
+        <p>El evento terminó arriba: este texto ya no le pertenece.<ins class="diff-mas" data-nota="Cambios sin guardar: agregado desde el último guardado"> Esta frase es nueva y todavía no se guardó.</ins><del class="diff-menos" data-nota="Cambios sin guardar: estaba en el archivo y se borró"> Esta otra estaba guardada y se borró.</del></p>
+        <p><span class="chip" data-abre="fl-lugar" data-nota="Marca {{place}} fuera del evento: vista previa del mapa">lugar Lugar6</span><br>
+          Una marca de lugar fuera de un evento también vale desde aquí. Para enlazar una ficha se escribe «[[»; para insertar una etiqueta, «/» al empezar la línea:
+          <span class="tecleo" data-abre="pop-enlaces" data-nota="(Simulado) Clic = escribir «[[» o «@»: autocompleta fichas">[[</span>
+          <span class="tecleo" data-abre="pop-insertar" data-nota="(Simulado) Clic = escribir «/» al empezar una línea: menú para insertar etiqueta">/</span></p>
+      </div>
+    </div>
+
+<pre class="fuente">---
+title: Capítulo 3
+---
+Aquí se escribe la historia. Cada capítulo es un archivo de texto dentro de Manuscrito/. Este párrafo está fuera de todo evento; el de abajo empieza con su cabecera.
+
++++event
+---
+id: ev-7f3a
+event: Evento6
+time: 10.3.512
+place: Ciudad1
+characters: [Personaje1, Personaje2]
+route: Principal
+---
+[[Personaje1]] es un enlace a una ficha: se escribe entre corchetes dobles y un clic muestra la ficha. [[Personaje2]] también lo es. Personaje3 está escrito sin enlace: existe esa ficha, así que la app sugiere vincularlo.
+
+[[Personaje5]] es un enlace roto: esa ficha no existe. Se crea desde aquí y el enlace se arregla solo.
+
+![[ciudad1.png]]
+
+{{time:12.3.512}}{{place:Región2}}
+Arriba, una imagen insertada en el texto. Estas dos marcas cambian la fecha y el lugar desde aquí, sin cerrar el evento. [[Personaje1]] sigue presente; Ciudad2 es otra mención sin enlace.
+
+Insertar una imagen es escribir «![» y elegirla de la lista de imágenes del proyecto: ![
++++end-event
+
+El evento terminó arriba: este texto ya no le pertenece.
+
+{{place:Lugar6}}
+Una marca de lugar fuera de un evento también vale desde aquí. Para enlazar una ficha se escribe «[[»; para insertar una etiqueta, «/» al empezar la línea:</pre>
+  </div>
+</section>
+
+<!-- ============ Worldbuilding · vista nueva (la arma wb2.js) ============ -->
+<section id="s-wb2" class="screen" data-mod="wb2" data-exp="wb2" data-panel="wb2-cat" data-tab="Worldbuilding"></section>
+
+<!-- ============ Calendario ============ -->
+<section id="s-calendario" class="screen" data-mod="cal" data-exp="ninguno" data-panel="cal-dia" data-tab="Calendario">
+  <div class="cal-cab">
+    <h1 class="solo-un-cal">Calendario1</h1>
+    <select class="solo-varios-cal cal-titulo" data-nota="Hay más de un calendario: elige cuál ver"><option>Calendario1</option><option>Calendario2</option><option>Calendario3</option></select>
+    <div class="tira-anios" data-anios="120,486,489,490,501,505,506,510,511,512,518,530" data-activo="512"
+      data-nota="Solo los años que tienen etiquetas de tiempo, en orden. Si no caben, el primero y el último se cambian por ‹ ›"></div>
+    <div class="fila nw">
+      <button data-pon="calvista:anio" data-nota="Vista del año: una tarjeta por mes">Año</button>
+      <button data-pon="calvista:mes" data-nota="Vista del mes: cuadrícula con las marcas de cada día">Mes</button>
+      <button class="solo-horas" data-pon="calvista:dia" data-nota="Vista del día, por horas (solo si las horas están activadas)">Día</button>
+    </div>
+  </div>
+  <div class="aviso chico solo-borrador" style="margin-top:8px">Estás viendo el <b>borrador</b> del calendario: los cambios se ven aquí en vivo, pero todavía no se guardaron.</div>
+
+  <div class="cal-anio solo-anio">
+    <div class="mes" data-pon="calvista:mes"><b>Mes1</b><div class="dias" data-dias="30" data-marcas="2" data-inicio="2" data-anuales="1,3" data-estacion="1,30"></div></div>
+    <div class="mes" data-pon="calvista:mes"><b>Mes2</b><div class="dias" data-dias="30" data-marcas="2" data-estacion="1,30"></div></div>
+    <div class="mes" data-pon="calvista:mes"><b>Mes3</b><div class="dias" data-dias="30" data-marcas="10,12,14" data-anuales="15" data-hoy="12" data-estacion="1,20"></div></div>
+    <div class="mes" data-pon="calvista:mes"><b>Mes4</b><div class="dias" data-dias="30" data-marcas="3"></div></div>
+    <div class="mes" data-pon="calvista:mes"><b>Mes5</b><div class="dias" data-dias="30" data-anuales="21"></div></div>
+    <div class="mes" data-pon="calvista:mes"><b>Mes6</b><div class="dias" data-dias="30"></div></div>
+    <div class="mes" data-pon="calvista:mes"><b>Mes7</b><div class="dias" data-dias="30" data-anuales="9"></div></div>
+    <div class="mes" data-pon="calvista:mes"><b>Mes8</b><div class="dias" data-dias="30"></div></div>
+    <div class="mes" data-pon="calvista:mes"><b>Mes9</b><div class="dias" data-dias="30" data-estacion="10,30"></div></div>
+    <div class="mes" data-pon="calvista:mes"><b>Mes10</b><div class="dias" data-dias="31" data-anuales="31" data-estacion="1,31"></div></div>
+  </div>
+
+  <div class="cal-mes solo-mes" style="margin-top:10px">
+    <div class="fila"><button>‹</button><b>Mes3 512</b><button>›</button><span class="gris chico">estación1 hasta el 20</span></div>
+    <div class="dias" style="margin-top:6px" data-dias="30" data-marcas="10,12,14" data-anuales="15" data-hoy="12" data-estacion="1,20"
+      data-contenido='{"10":"Evento6","12":"Evento7","14":"Personaje1 en Ciudad1 ⚠|Personaje1 en Región2 ⚠","15":"Festividad4"}'
+      data-nota="Clic en un día: vista previa de lo que pasa ese día, sin salir del calendario"></div>
+  </div>
+
+  <div class="cal-dia solo-dia" style="margin-top:10px" data-nota="Vista del día por horas: las fases del día de la estación y las marcas con hora">
+    <div class="fila"><button>‹</button><b>Día6, 12 de Mes3 de 512</b><button>›</button><span class="gris chico">estación1 · 20 horas</span></div>
+    <div class="horas">
+      <div><span>0</span><i>Fase1</i></div><div><span>1</span></div><div><span>2</span></div><div><span>3</span></div><div><span>4</span></div>
+      <div><span>5</span><i>Fase2</i></div><div><span>6</span></div><div><span>7</span></div><div><span>8</span></div>
+      <div><span>9</span><a class="chip" data-abre="fl-evento">Evento7 · 9:00</a></div>
+      <div><span>10</span><i>Fase3</i></div><div><span>11</span></div><div><span>12</span></div><div><span>13</span></div><div><span>14</span></div>
+      <div><span>15</span><i>Fase4</i></div><div><span>16</span><a class="chip">fecha con hora · Capítulo 4 · 16:00</a></div><div><span>17</span></div><div><span>18</span></div><div><span>19</span></div>
+    </div>
+  </div>
+
+  <div class="leyenda" data-nota="Leyenda: siempre al pie de la vista">
+    <div class="ley-items">
+    <span><i style="background:#ddd"></i>estación</span><span><i></i>día con marcas del manuscrito</span>
+    <span><u>subrayado</u> evento anual</span><span><i style="background:#000"></i>última fecha insertada</span>
+    <span><i class="ini-ley"></i>inicio de la historia</span>
+    <span><span class="chip marcado">fecha</span> obsoleta</span>
+    </div>
+    <span class="anio-info" data-nota="El año que estás viendo: su tipo, cuántos días tiene y cuál es el próximo año especial"><b>512</b> · bisiesto · 301 días · próximo especial: 518 (AñoEspecial1)</span>
+  </div>
+</section>
+
+<!-- ============ Timeline ============ -->
+<section id="s-timeline" class="screen" data-mod="tl" data-exp="ninguno" data-panel="timeline" data-tab="Línea de tiempo">
+  <div class="tl-lienzo">
+    <svg class="tl-svg"></svg>
+    <div class="tl-ayuda" data-nota="Lienzo libre: arrastra para moverte, rueda para zoom alrededor del mouse; las opciones están en el panel. El diseño definitivo es P(b) y la etapa 4. Con varios calendarios, cada uno se muestra según su vínculo">Arrastra para moverte · rueda: zoom · clic en un evento: vista previa</div>
+  </div>
+</section>
+
+<!-- ============ Mapas ============ -->
+<section id="s-mapas" class="screen" data-mod="map" data-exp="ninguno" data-panel="ninguno" data-tab="Mapa: Mapa1">
+  <div class="mapa-barra fila" data-nota="Barra superior del módulo de mapas">
+    <select data-nota="Mapas del proyecto (multi-mundo). Al entrar se abre el fijado, el último visto o el último modificado (Configuración)"><option>Mapa1</option><option>Mapa2</option></select>
+    <button data-nota="Abrir este mapa al entrar al módulo">Fijar al iniciar</button>
+    <button data-nota="Crear mapa: nombre, tamaño libre (con atajos) y proporción opcional. Empieza vacío; las imágenes se agregan como capas">+ Crear mapa</button>
+    <span class="chico" data-nota="Año 0 del mapa: por defecto, la primera fecha del manuscrito. El dibujo principal es el mundo en esa fecha; los parches que empiezan antes se ven hacia atrás y los de después, hacia adelante">Desde: <b>512-01-02</b></span>
+    <span class="sep"></span>
+    <select class="mapa-ruta" data-nota="El mapa muestra la ruta activa más los sucesos globales"><option value="p">Ruta: Principal</option><option value="orm">Ruta: Ruta1</option><option value="sela">Ruta: Ruta2</option><option value="r3">Ruta: Ruta3</option></select>
+    <button data-mapa-paso="-1" data-nota="Fecha anterior con algo">‹</button><button class="mapa-fecha" data-nota="Fecha que muestra el mapa: la misma del calendario; empieza en la última fecha">512-03-12</button><button data-mapa-paso="1" data-nota="Fecha siguiente con algo">›</button>
+    <button class="mapa-editar" data-clase="map-edicion" data-nota="Al abrir, el mapa está en modo interactivo (solo mirar). ✏️ pasa a modo edición">✏️ Editar</button>
+  </div>
+
+  <div class="mapa-lienzo">
+    <svg class="mapa-svg"></svg>
+
+    <div class="ventana-caja solo-edicion" style="left:12px; top:12px; width:270px">
+      <div class="barra">Capas<span class="sep"></span><button class="m-plegar">▾</button></div>
+      <div class="contenido">
+        <div class="fila vc-tabs"><button class="activo" data-mapa-tab="capas">Capas</button><button data-mapa-tab="parches">Parches</button><button data-mapa-tab="hijos">Dibujos hijo</button></div>
+        <div data-mapa-panel="capas">
+          <div class="gris">Dibujo: <b>Mapa1 — principal</b></div>
+          <ul class="vc-lista" data-nota="Cada capa: ojo (◉), candado (▣), miniatura, nombre y opacidad. Arrastra para reordenar">
+            <li class="sel">◉ □ <i class="vc-mini"></i><span>Capa7</span><input type="range" value="100"></li>
+            <li>◉ □ <i class="vc-mini"></i><span>Capa8</span><input type="range" value="100"></li>
+            <li class="vc-grupo">▾ <b>Capa9</b> <span class="gris">grupo</span></li>
+            <li class="vc-en-grupo">◉ ▣ <i class="vc-mini"></i><span>Capa10</span><input type="range" value="100"></li>
+            <li class="vc-en-grupo">◉ □ <i class="vc-mini"></i><span>Capa11</span><input type="range" value="60"></li>
+            <li>○ □ <i class="vc-mini img"></i><span>Imagen: imagen1.png</span><input type="range" value="40"></li>
+            <li class="vc-fondo" data-nota="Fondo: de color o transparente; el color se cambia con un clic; no se borra y no se dibuja sobre ella">◉ — <i class="vc-mini" style="background:#fff"></i><span>Fondo</span><label class="gris"><input type="checkbox"> transparente</label></li>
+          </ul>
+          <div class="fila"><button>+ Capa</button><button>+ Grupo</button><button data-abre="pop-imagenes">+ Imagen</button></div>
+        </div>
+        <div data-mapa-panel="parches" hidden>
+          <div class="fila"><label><input type="checkbox" class="vc-no-vigentes"> no vigentes</label><select class="vc-orden"><option value="base">base primero</option><option value="fecha">por fecha</option></select></div>
+          <div class="vc-parches" data-nota="Vista combinada: cada parche es un grupo plegable con sus capas; el dibujo principal va al final"></div>
+          <button data-nota="Nuevo parche: fecha de inicio y fin opcional. Si la zona ya tiene otro, pregunta: ¿apilar o cerrar el anterior?">+ Parche</button>
+        </div>
+        <div data-mapa-panel="hijos" hidden>
+          <ul class="vc-lista">
+            <li>◯ <span><b>Ciudad1</b> → Plano1 <span class="gris">· círculo · ficha Ciudad1</span></span></li>
+            <li class="vc-en-grupo">▭ <span><b>Lugar1</b> → Plano2 <span class="gris">· nieto</span></span></li>
+            <li>✎ <span><b>Ciudad2</b> → Plano3 <span class="gris">· a mano alzada · ficha Ciudad2</span></span></li>
+          </ul>
+          <div class="fila" data-nota="A mano alzada: el primer clic fija el origen, una línea elástica sigue al cursor con la distancia; se cierra con clic cerca del origen, doble clic o Enter; Esc cancela"><span class="gris">+ Zona:</span><button>a mano alzada</button><button>rectángulo</button><button>círculo</button></div>
+        </div>
+      </div>
+    </div>
+
+    <div class="ventana-caja solo-edicion" style="left:12px; bottom:12px; width:270px">
+      <div class="barra">Estudio<span class="sep"></span><button class="m-plegar">▾</button></div>
+      <div class="contenido">
+        <div class="fila vc-pinceles" data-nota="Pinceles v1 (se definen en el prototipo P(a)). La presión cambia el grosor y, en el lápiz, también la opacidad"><button class="activo">✎ Lápiz</button><button>✒ Tinta</button><button>▮ Rotulador</button><button>⁘ Aerógrafo</button><button>⌫ Goma</button></div>
+        <div class="vc-fila"><span>Tamaño</span><input type="range" value="30"><span>12 px</span></div>
+        <div class="vc-fila"><span>Opacidad</span><input type="range" value="90"><span>90 %</span></div>
+        <div class="vc-fila" data-nota="Paleta rápida, más un selector libre (rueda y código hex). El color activo siempre se ve"><span>Color</span><i class="vc-color activo" style="background:#000"></i><i class="vc-color" style="background:#444"></i><i class="vc-color" style="background:#888"></i><i class="vc-color" style="background:#bbb"></i><i class="vc-color" style="background:#fff"></i><input value="#1f2a1c" style="width:68px"></div>
+        <div class="fila vc-herr" data-nota="Herramientas mínimas de un programa raster"><button title="Cuentagotas">◍ Cuentagotas</button><button title="Relleno">▧ Balde</button><button title="Selección">⬚ Selección</button><button title="Mover y transformar">✥ Mover</button><button title="Rotar el lienzo">⟲ Rotar</button><button title="Ctrl+Z">↶</button><button title="Ctrl+Y">↷</button></div>
+        <div class="gris">En la maqueta, arrastrar sobre el mapa traza una línea; el botón derecho mueve el mapa.</div>
+      </div>
+    </div>
+
+    <div class="ventana-caja solo-edicion" style="right:12px; top:12px; width:250px">
+      <div class="barra">Ubicaciones<span class="sep"></span><button class="m-plegar">▾</button></div>
+      <div class="contenido">
+        <div class="gris">Lugares con pin en este mapa:</div>
+        <ul class="vc-lista vc-ubicaciones"></ul>
+        <div class="gris" data-nota="Fichas de Ubicación sin pin en este dibujo">Sin pin aquí: Reino1, Reino2, Continente2 <span class="gris">· Lugar6 y las de Ciudad1 están en sus dibujos hijo</span></div>
+        <button data-nota="Elegir una ficha de Ubicación o crear una nueva, y hacer clic en el mapa">+ Poner pin</button>
+      </div>
+    </div>
+
+    <div class="ventana-caja solo-edicion" style="right:12px; bottom:44px; width:250px">
+      <div class="barra">Lienzo<span class="sep"></span><button class="m-plegar">▾</button></div>
+      <div class="contenido">
+        <div>Tamaño: <b>4000 × 2500 px</b></div>
+        <div class="vc-fila"><span>Agrandar a</span><input value="5000" style="width:52px"> × <input value="2500" style="width:52px"></div>
+        <div class="vc-fila" data-nota="Anclaje, como en Photoshop: hacia dónde crece el lienzo sin estirar el dibujo"><span>Anclaje</span><span class="vc-ancla"><i></i><i></i><i></i><i></i><i class="activo"></i><i></i><i></i><i></i><i></i></span></div>
+        <div class="fila"><button>Agrandar</button><button data-nota="Recortar: lo que queda fuera se borra, previo aviso; se puede deshacer">Recortar…</button></div>
+      </div>
+    </div>
+
+    <div class="ventana-caja plegada" style="right:12px; bottom:12px; width:250px">
+      <div class="barra">Configuración<span class="sep"></span><button class="m-plegar">▾</button></div>
+      <div class="contenido">
+        <div class="vc-fila"><span>Al entrar</span><select><option>mapa fijado</option><option>último visto</option><option>último modificado</option></select></div>
+        <label><input type="checkbox" class="m-nombres" checked> Nombres de los lugares</label><br>
+        <label><input type="checkbox"> Zonas siempre visibles</label><br>
+        <label class="gris" data-nota="Etapa de extras (§12)"><input type="checkbox" disabled> Iconos de personajes y recorridos</label>
+      </div>
+    </div>
+  </div>
+
+  <div class="mapa-tiempo" data-nota="Barra de tiempo del mapa: un punto por fecha con algo (negro: «Desde»). Al pasar el mouse, lo de ese día; clic: el mapa salta a esa fecha. En la app usa los mismos controles que la timeline (zoom, cortes)">
+    <div class="mt-fila"><span class="mt-rot">Fechas</span><div class="mt-fechas"></div></div>
+    <div class="mt-fila"><span class="mt-rot">Siempre</span><div class="mt-siempre chico"></div></div>
+    <div class="mt-info chico" hidden></div>
+  </div>
+</section>
+
+<!-- ============ Grafo ============ -->
+<section id="s-grafo" class="screen" data-mod="gr" data-exp="ninguno" data-panel="grafo" data-tab="Grafo">
+  <div class="g-lienzo">
+    <svg class="g-svg"></svg>
+    <div class="g-stats chico" data-nota="Lo que se ve ahora: nodos y enlaces visibles"></div>
+    <div class="tl-ayuda" data-nota="Grafo de relaciones (etapa de extras, §12): fichas como nodos y enlaces como líneas. Se arma solo con el índice: campos de relación, [[enlaces]] y presentes de los eventos">Arrastra para moverte · rueda: zoom · arrastra un nodo para acomodarlo · clic: vista previa</div>
+  </div>
+</section>
+
+<!-- ============ Versiones ============ -->
+<section id="s-versiones" class="screen" data-mod="ver" data-exp="ninguno" data-panel="versiones" data-tab="Versiones">
+  <h1>Versiones</h1>
+  <h2>A · Cambios sin guardar</h2>
+  <table class="tabla">
+    <tr><th>Archivo</th><th>Cambios</th><th></th></tr>
+    <tr><td>Manuscrito/Capítulo 3.md</td><td>+142 / −37 palabras</td><td><button>Ver sobre el texto</button> <button>Guardar</button> <button>Descartar</button></td></tr>
+  </table>
+  <pre class="fuente" style="display:block; margin-top:6px" data-nota="La comparación marca lo agregado (+) y lo borrado (−); el texto borrado se puede copiar">  Línea sin cambios: igual en las dos versiones.
+− Línea borrada: se puede copiar.                            [copiar]
++ Línea agregada.
++
++ Otra línea agregada.</pre>
+
+  <h2>B · Historial local</h2>
+  <div class="fila">
+    <input style="width:280px" placeholder="Nombre de la versión (p. ej. «Fin del acto 1»)" autocomplete="off">
+    <button data-nota="Guarda una versión con nombre de todo el proyecto">Guardar versión</button>
+    <span class="chico gris">Instantáneas automáticas: cada 15 min y antes de borrar mucho texto (en Ajustes)</span>
+  </div>
+  <table class="tabla" style="margin-top:6px">
+    <tr><th></th><th>Versión</th><th>Cuándo</th><th>Tipo</th><th>Archivos cambiados</th></tr>
+    <tr><td>☑</td><td>Instantánea</td><td>hace 20 min</td><td>automática</td><td>2</td></tr>
+    <tr><td>☐</td><td>Antes de borrar 640 caracteres en Capítulo 2</td><td>ayer 18:02</td><td>automática</td><td>1</td></tr>
+    <tr><td>☑</td><td><b>Versión1</b></td><td>hace 2 días</td><td>con nombre</td><td>14</td></tr>
+    <tr><td>☐</td><td>Antes de restaurar</td><td>hace 1 semana</td><td>automática</td><td>3</td></tr>
+  </table>
+  <div class="fila" style="margin-top:6px">
+    <button data-nota="Compara las dos versiones marcadas">Comparar las marcadas</button>
+    <button data-nota="Restaura un solo archivo de esa versión">Restaurar un archivo…</button>
+    <button data-nota="Restaura todo el proyecto. Antes guarda una instantánea del estado actual">Restaurar el proyecto</button>
+  </div>
+
+  <h2>C · GitHub</h2>
+  <div class="form" style="max-width:620px">
+    <span>Repositorio</span><input value="usuario/proyecto1" autocomplete="off">
+    <span>Token</span><span>●●●●●●●● <span class="gris chico">guardado cifrado por el sistema</span> <button>Cambiar</button></span>
+    <span>Estado</span><span>2 versiones sin subir · última sincronización hace 1 h</span>
+  </div>
+  <div class="fila"><button>Subir</button><button>Bajar</button><span class="gris chico">Cómo resolver choques entre dos personas: se define más adelante (⏳ §15)</span></div>
+</section>
+
+<!-- ============ Alertas ============ -->
+<section id="s-alertas" class="screen" data-mod="al" data-exp="ninguno" data-panel="ninguno" data-tab="Alertas">
+  <div class="fila">
+    <h1 style="margin:0">Alertas (5)</h1><span class="sep"></span>
+    <button class="activo">Todas</button><button>Enlaces</button><button>Fechas</button><button>Fichas</button><button>Rutas</button><button>Incoherencias</button>
+    <label class="chico"><input type="checkbox"> mostrar intencionales (2)</label>
+  </div>
+  <p class="gris chico">Se recalculan solas unos segundos después de cada cambio. Solo avisan, nunca prohíben.</p>
+  <table class="tabla">
+    <tr><th>Tipo</th><th>Dónde</th><th>Qué pasa</th><th>Acciones</th></tr>
+    <tr><td>Enlace roto</td><td><a href="#manuscrito">Capítulo 3</a></td><td>[[Personaje5]] no existe</td><td><button data-abre="ov-nueva-ficha">Crear la ficha</button> <button>Corregir</button> <button>Intencional</button></td></tr>
+    <tr><td>Evento huérfano</td><td><a href="#wb2/eventos.evento16">Evento16</a></td><td>La ficha quedó sin evento en el manuscrito</td><td><button>Volver a vincular</button> <button>Borrar</button> <button>Dejarla</button></td></tr>
+    <tr><td>Fecha obsoleta</td><td><a href="#wb2/personajes.secundarios.personaje4">Personaje4</a> (ficha)</td><td>490-02-31: Mes2 ahora tiene 30 días</td><td><button>Asistente</button> <button>Corregir</button></td></tr>
+    <tr><td>Enlace ambiguo</td><td>Capítulo 2</td><td>[[Nombre1]]: dos fichas usan ese nombre o alias (Región2 y Deidad1)</td><td><button>Elegir cuál</button></td></tr>
+    <tr><td>Incoherencia</td><td>Capítulo 4 · Capítulo 5</td><td>Personaje1 está en Ciudad1 y en Región2 el 512-03-14 (recorrido Principal)</td><td><button>Ir a cada texto</button> <button>Intencional</button></td></tr>
+  </table>
+</section>
+
+<!-- ============ Ajustes ============ -->
+<section id="s-ajustes" class="screen" data-mod="aj" data-exp="ninguno" data-panel="ninguno" data-tab="Ajustes">
+  <div class="ajustes">
+    <nav data-nota="Índice de Ajustes. Arriba lo de la app (este equipo); abajo lo de este proyecto">
+      <input placeholder="Buscar un ajuste…" style="width:100%" autocomplete="off">
+      <div class="grupo-t">App</div>
+      <a data-ir-sec="aj-general">General</a><a data-ir-sec="aj-apariencia">Apariencia</a><a data-ir-sec="aj-editor">Editor</a>
+      <a data-ir-sec="aj-atajos">Atajos</a><a data-ir-sec="aj-qa">Registro de QA</a><a data-ir-sec="aj-presets">Presets</a>
+      <div class="grupo-t">Este proyecto</div>
+      <a data-ir-sec="aj-colores">Colores de las categorías</a><a data-ir-sec="aj-familias">Categorías del proyecto</a>
+      <a data-ir-sec="aj-tipos">Tipos de evento</a><a data-ir-sec="aj-sugerencias">Sugerencia de vínculos</a>
+      <a data-ir-sec="aj-metas">Metas (solo tuyas)</a>
+    </nav>
+    <div>
+      <section id="aj-general"><h2>General</h2>
+        <div class="form"><span>Idioma</span><select><option>Español</option><option>English</option></select>
+          <span>Al iniciar</span><select><option>Abrir el último proyecto</option><option>Pantalla de inicio</option></select>
+          <span>Orden de las fechas</span><select data-nota="Cómo se ven y se escriben las fechas en toda la app. En los archivos se guardan siempre igual"><option>AAAA-MM-DD (año primero)</option><option>DD-MM-AAAA (día primero)</option></select>
+          <span>Separador</span><select><option>- (guion)</option><option>. (punto)</option></select>
+          <span>En los paneles</span><select><option>Corto (512-03-12)</option><option>Largo (Día6, 12 de Mes3 de 512)</option></select>
+          <span></span><span class="chico gris">Vista previa: <b>512-03-12</b>. Por defecto, AAAA-MM-DD con guion. También valen «mítica» y «desconocida».</span>
+          <span>Datos de la app</span><span class="gris">Modo portable · C:\NarraLith\data</span></div></section>
+      <section id="aj-apariencia"><h2>Apariencia</h2>
+        <div class="form"><span>Tema</span><select><option>Oscuro</option><option>Claro</option></select>
+          <span>Tokens</span><span><button data-nota="Retocar cualquier token del tema: colores, tamaños, espaciados, bordes, sombras, duraciones">Retocar tokens…</button></span>
+          <span>Fuente de la interfaz</span><select><option>Inter</option></select>
+          <span>Fuente del manuscrito</span><select><option>Literata</option></select>
+          <span>Fuente para dislexia</span><label><input type="checkbox"> usar OpenDyslexic en todo</label>
+          <span>Movimiento</span><span><select><option>Transiciones normales</option><option>Rápidas</option></select> <label><input type="checkbox"> reducir movimiento</label></span></div></section>
+      <section id="aj-editor"><h2>Editor</h2>
+        <div class="form"><span>Corrector</span><span><label><input type="checkbox" checked> activado</label> · idioma del texto <select><option>Español</option><option>English</option></select></span>
+          <span>Autoguardado</span><span><label><input type="checkbox"> activado</label> · tras <input value="30" style="width:44px"> s sin escribir · cada <input value="5" style="width:36px"> min</span>
+          <span>Concentración</span><span><label><input type="checkbox"> renglón centrado</label> <label><input type="checkbox"> atenuar los demás párrafos</label></span></div></section>
+      <section id="aj-atajos"><h2>Atajos</h2>
+        <table class="tabla" style="max-width:520px"><tr><th>Acción</th><th>Atajo</th><th></th></tr>
+          <tr><td>Paleta de comandos</td><td>Ctrl+P</td><td><button>Cambiar</button></td></tr>
+          <tr><td>Abrir rápido</td><td>Ctrl+O</td><td><button>Cambiar</button></td></tr>
+          <tr><td>Modo de etiquetas</td><td>Ctrl+E</td><td><button>Cambiar</button></td></tr>
+          <tr><td>Modo concentración</td><td>F11</td><td><button>Cambiar</button></td></tr>
+          <tr><td colspan="3" class="gris">… todos los de §10.5 · <button>Restaurar</button></td></tr></table></section>
+      <section id="aj-qa"><h2>Registro de QA</h2>
+        <div class="form"><span>Interruptor general</span><label><input type="checkbox"> grabar</label>
+          <span>Combinación</span><select><option>Preset: Solo errores</option><option>Preset: QA completo</option><option>Personalizada…</option></select>
+          <span>Niveles</span><span class="chico">☑ error ☑ advertencia ☐ info ☐ debug ☐ traza</span>
+          <span>Tipos</span><span class="chico">☑ lógica ☑ visual ☑ entrada ☑ disco ☑ rendimiento</span>
+          <span>Módulos</span><span class="chico">☑ todos</span>
+          <span></span><span><button>Abrir visor (Ctrl+Shift+L)</button> <button>Grabar sesión de QA…</button></span></div></section>
+      <section id="aj-presets"><h2>Presets</h2>
+        <table class="tabla" style="max-width:620px"><tr><th>Preset</th><th>De</th><th></th></tr>
+          <tr><td>Preset1</td><td>colores de carpetas</td><td><button>Aplicar a este proyecto</button> <button>Borrar</button></td></tr>
+          <tr><td>Preset2</td><td>diseño de timeline</td><td><button>Aplicar</button> <button>Borrar</button></td></tr>
+          <tr><td>Calendario1</td><td>calendario</td><td><button>Aplicar</button> <button>Borrar</button></td></tr></table></section>
+      <section id="aj-colores"><h2>Colores de las categorías <span class="gris chico">de este proyecto · las subcategorías usan el de su categoría</span></h2>
+        <div class="form" style="max-width:420px"><span><i class="sw sw1"></i>Personajes</span><input value="#c0623b"><span><i class="sw sw2"></i>Ubicaciones</span><input value="#4f7d5a"><span><i class="sw sw3"></i>Eventos</span><input value="#b48a2c"><span class="gris">…</span><span></span></div>
+        <div class="fila"><button>Guardar como preset</button><button>Aplicar preset ▾</button><button>Restaurar los de fábrica</button></div></section>
+      <section id="aj-familias"><h2>Categorías del proyecto <span class="gris chico">cada una es una familia del catálogo</span></h2>
+        <table class="tabla" style="max-width:620px"><tr><th>Categoría</th><th>Subcategorías</th><th></th></tr>
+          <tr><td>Personajes</td><td>4</td><td><button data-w2="anadir" data-fam="personajes" data-nota="Abre la ventana «Añadir» con esta categoría elegida: añadir dentro y cambiar los campos de las fichas">Editar…</button></td></tr>
+          <tr><td>Ubicaciones</td><td>3</td><td><button data-w2="anadir" data-fam="ubicaciones">Editar…</button></td></tr>
+          <tr><td>Eventos</td><td>1</td><td><button data-w2="anadir" data-fam="eventos">Editar…</button></td></tr>
+          <tr><td>Seres vivos</td><td>1</td><td><button data-w2="anadir" data-fam="seres">Editar…</button></td></tr>
+          <tr><td>Objetos y artefactos</td><td>2</td><td><button data-w2="anadir" data-fam="objetos">Editar…</button></td></tr>
+          <tr><td>Rutas</td><td class="gris">aparece sola</td><td><button data-w2="anadir" data-fam="rutas">Editar…</button></td></tr></table>
+        <div class="fila"><button data-w2="anadir">＋ Añadir</button><button data-nota="Guarda las categorías, sus subcategorías y sus campos para empezar otro proyecto igual">Guardar como preset</button></div></section>
+      <section id="aj-tipos"><h2>Tipos de evento</h2>
+        <div class="fila"><span class="chip">Tipo1 ×</span><span class="chip">Tipo2 ×</span><span class="chip">Tipo3 ×</span><span class="chip">Tipo4 ×</span><span class="chip">+ tipo</span></div></section>
+      <section id="aj-sugerencias"><h2>Sugerencia de vínculos</h2>
+        <div class="form"><span>Activada</span><label><input type="checkbox" checked> sugerir al escribir</label>
+          <span>Categorías</span><span class="chico">☑ Personajes ☑ Ubicaciones ☐ Objetos y artefactos ☐ Seres vivos…</span>
+          <span>Palabras ignoradas</span><span><span class="chip">Palabra1 ×</span> <span class="chip">Palabra2 ×</span></span></div></section>
+      <section id="aj-metas"><h2>Metas de palabras <span class="gris chico">solo tuyas, no entran en Git</span></h2>
+        <div class="form"><span>Meta diaria</span><input value="1000" style="width:70px"><span>Meta del archivo</span><span>Capítulo 3: <input value="5000" style="width:70px"></span>
+          <span></span><span><button data-abre="pop-metas">Ver estadísticas</button></span></div></section>
+    </div>
+  </div>
+</section>
+
+    </div>
+   </div>
+   </div>
+  </main>
+  <div class="rz" data-rz="panel" data-nota="Arrastra para cambiar el ancho del panel"></div>
+
+  <!-- ============ Panel derecho: herramientas + información (cambia según la pantalla) ============ -->
+  <aside class="panel">
+    <div class="panel-cab">
+      <b class="solo-exp" id="panel-titulo">Herramientas</b><span class="sep solo-exp"></span>
+      <button class="ico" data-clase-app="panel-mini" title="Colapsar o expandir el menú" data-nota="Colapsar o expandir el menú. Colapsado solo quedan los íconos"><span class="solo-exp">⇥</span><span class="solo-mini">⇤</span></button>
+    </div>
+    <div class="panel-var" data-panel="ms">
+      <!-- Colapsado: solo íconos. Ver alterna Solo texto / Etiquetas; los de insertar abren directo su ventana -->
+      <div class="mini-iconos solo-mini">
+        <button class="ico" id="ver-mini" data-ver-alternar title="Ver: alterna entre Solo texto y Etiquetas" data-nota="Ver: un solo ícono que alterna entre Solo texto y Etiquetas">◉</button>
+        <button class="ico" data-clase="concentracion" title="Modo concentración (F11)" data-nota="Modo concentración (F11)">◎</button>
+        <button class="ico" data-clase="ver-cambios" title="Cambios sin guardar" data-nota="Cambios sin guardar: marca lo agregado y lo borrado desde el último guardado">±</button>
+        <hr>
+        <button class="ico" data-abre="pop-nuevo-evento" title="Insertar evento" data-nota="Insertar evento: pide el nombre y lo crea en el cursor">⌜⌟</button>
+        <button class="ico" data-abre="fl-cal" data-modo="Insertar fecha" title="Insertar fecha" data-nota="Insertar fecha: abre directo el calendario">▦</button>
+        <button class="ico" data-abre="fl-insertar-lugar" title="Insertar lugar" data-nota="Insertar lugar: abre directo la ventana del mapa">⌖</button>
+
+      </div>
+
+      <div class="solo-exp herr">
+        <details class="sec">
+          <summary class="h" data-nota="Ver: cómo se muestra el texto. Se despliega hacia abajo"><i>◉</i><span>Ver · <b class="ver-actual">Etiquetas</b></span></summary>
+          <div class="sub">
+            <button class="h" data-pon="etiquetas:texto" data-nota="Solo texto: sin chips; del marco solo quedan las esquinas"><i>¶</i><span>Solo texto</span></button>
+            <button class="h" data-pon="etiquetas:etiquetas" data-nota="Etiquetas: chips y marco del evento visibles. Se recuerda al reiniciar"><i>◉</i><span>Etiquetas</span></button>
+            <button class="h" data-pon="etiquetas:fuente" data-nota="Fuente: el archivo crudo, tal como está en disco"><i>{}</i><span>Fuente</span></button>
+          </div>
+        </details>
+
+        <button class="h" data-clase="concentracion" data-nota="Modo concentración (F11): solo el texto, centrado. Esc o F11 para salir"><i>◎</i><span>Concentración</span></button>
+        <button class="h" data-clase="ver-cambios" data-nota="Cambios sin guardar (§9-A): marca sobre el texto lo agregado y lo borrado desde el último guardado. Como en la versión vieja. Prueba al final del capítulo"><i>±</i><span>Cambios sin guardar</span></button>
+
+        <details class="sec" open>
+          <summary class="h" data-nota="Insertar etiqueta: despliega Evento, Fecha y Lugar. Personajes e imágenes se insertan escribiendo ([[ o ![[) o con clic derecho"><i>＋</i><span>Insertar etiqueta</span></summary>
+          <div class="sub">
+            <div class="bloque" data-nota="Evento: siempre visible con el menú expandido">
+              <div class="bloque-t">Evento</div>
+              <div class="chico gris cur-dentro">Cursor dentro de «Evento6»: el nombre se captura solo</div>
+              <div class="chico gris cur-fuera">Cursor fuera de un evento</div>
+              <div class="fila nw" style="margin-top:3px">
+                <input class="cur-dentro" value="Evento6" autocomplete="off" data-nota="Nombre del evento donde está el cursor. Editarlo renombra el evento">
+                <input class="cur-fuera" placeholder="Nombre del evento (obligatorio)" autocomplete="off">
+                <button class="ico cur-fuera" data-nota="Añadir evento: lo crea en el cursor y dura hasta el final del documento o hasta que lo cierres. Requiere un nombre">+</button>
+              </div>
+              <dl class="mini-campos cur-dentro" data-nota="Lo que el evento captura de su texto: fechas, lugares y personajes">
+                <dt>Dura</dt><dd>512-03-10 → 512-03-12</dd>
+                <dt>Ocurre en</dt><dd>Ciudad1 → Región2</dd>
+                <dt>Presentes</dt><dd>Personaje1, Personaje2</dd>
+                <dt>Mencionados</dt><dd>Personaje3, Personaje5 ⚠</dd>
+              </dl>
+              <dl class="mini-campos cur-fuera" data-nota="El evento nuevo toma la fecha y el lugar de la última etiqueta del documento, o puedes poner otros en su cabecera">
+                <dt>Fecha</dt><dd>512-03-12 <span class="gris">(última)</span> <a class="enlace" data-abre="fl-cal" data-modo="Fecha del evento nuevo">otra…</a></dd>
+                <dt>Lugar</dt><dd>Lugar6 <span class="gris">(última)</span> <a class="enlace" data-abre="fl-insertar-lugar">otro…</a></dd>
+              </dl>
+              <button class="h cur-dentro" id="btn-evento" data-evento-toggle><i>⇥</i><span>Abrir evento</span></button>
+              <div class="chico simular" data-clase="cursor-fuera" data-nota="Solo de la maqueta: cambia el estado del cursor para ver las dos versiones">(maqueta) cursor dentro / fuera del evento</div>
+            </div>
+
+            <details class="sec2" open>
+              <summary data-nota="Fecha: se expande y se contrae">Fecha</summary>
+              <div class="chico" style="margin-top:3px">Última insertada: <b>512-03-12</b> <span class="gris">· Día6, 12 de Mes3</span></div>
+              <div class="semana" data-nota="La semana de la última fecha insertada; • = días con marcas de tiempo">
+                <span>Día1<b>7</b></span><span>Día2<b>8</b></span><span>Día3<b>9</b></span><span class="m">Día4<b>10</b></span><span>Día5<b>11</b></span><span class="m hoy">Día6<b>12</b></span>
+              </div>
+              <button class="h" data-abre="fl-cal" data-modo="Insertar fecha" data-nota="Insertar fecha: abre el calendario con la vista previa de la línea de tiempo abajo"><i>▦</i><span>Insertar fecha</span></button>
+            </details>
+
+            <details class="sec2" open>
+              <summary data-nota="Lugar: se expande y se contrae">Lugar</summary>
+              <div class="fila chico nw" style="margin:3px 0" data-nota="Modos del minimapa: la última ubicación, una línea entre las dos últimas, o todo el recorrido del documento en orden cronológico">
+                <button data-pon="minimapa:1">Última</button><button data-pon="minimapa:2">Dos últimas</button><button data-pon="minimapa:3">Recorrido</button>
+              </div>
+              <svg class="minimapa" viewBox="0 0 240 130" data-abre="fl-lugar" data-nota="Minimapa centrado en la última ubicación insertada. Clic: vista previa del mapa">
+                <g class="mm-mundo">
+                <path d="M-120 95 Q-60 70 0 95 Q40 80 70 100 T150 92 T240 70 T360 60 L360 230 L-120 230 Z" fill="#e4e4e4" stroke="#000"/>
+                <path d="M110 30 q15 -12 30 0 q12 10 -2 22 q-14 8 -28 -4 z" fill="#f4f4f4" stroke="#999" stroke-dasharray="3 2"/>
+                <g class="mm mm3"><polyline points="48,86 125,42 198,30" fill="none" stroke="#000" stroke-width="2"/><circle cx="48" cy="86" r="4"/><text x="40" y="80">1 Ciudad1</text><circle cx="125" cy="42" r="4"/><text x="96" y="58">2 Región2</text></g>
+                <g class="mm mm2"><line x1="125" y1="42" x2="198" y2="30" stroke="#000" stroke-width="2" stroke-dasharray="5 3"/><circle cx="125" cy="42" r="4"/><text x="96" y="58">Región2</text></g>
+                <circle cx="198" cy="30" r="6" fill="#fff" stroke="#000" stroke-width="3"/><text x="160" y="16"><tspan class="mm mm3">3 </tspan>Lugar6</text>
+                </g>
+              </svg>
+              <div class="chico gris mm-pie">Última: <b>Lugar6</b></div>
+              <button class="h" data-abre="fl-insertar-lugar" data-nota="Añadir ubicación: abre la ventana del mapa"><i>⌖</i><span>Añadir ubicación</span></button>
+            </details>
+          </div>
+        </details>
+
+        <details class="sec" open>
+          <summary class="h" data-nota="Información: resumen del documento"><i>ⓘ</i><span>Información</span></summary>
+          <div class="sub info">
+            <h3>Último evento</h3>
+            <div class="fila"><b>Evento6</b><span class="sep"></span><span class="chip" data-abre="fl-evento">ficha</span></div>
+            <dl class="mini-campos"><dt>Cuándo</dt><dd>512-03-10 → 512-03-12</dd><dt>Dónde</dt><dd>Ciudad1 → Región2</dd><dt>Presentes</dt><dd>Personaje1, Personaje2</dd><dt>Ruta</dt><dd>Principal (decisión)</dd><dt>Tipo</dt><dd>Tipo1</dd></dl>
+            <h3>Eventos de este capítulo</h3>
+            <ul class="lista-ref" data-nota="Clic: salta a ese evento en el texto"><li><b>Evento6</b> · 512-03-10</li><li>Evento7 · 512-03-12</li></ul>
+            <h3>Fechas</h3>
+            <div class="chico">Última fecha añadida: <b>512-03-12</b><br>Última fecha en el documento: <b>512-03-14</b></div>
+            <h3>Menciones sin enlace (3)</h3>
+            <ul class="lista-ref"><li>Personaje3 ×2 <button>vincular</button></li><li>Ciudad2 ×1 <button>vincular</button></li></ul>
+            <h3>Referencias en el documento</h3>
+            <div class="chico ref-doc" data-nota="Todos los enlaces del documento. Clic: vista previa, sin salir del manuscrito">
+              <b>Personajes</b> · <a class="enlace" data-abre="fl-ana">Personaje1</a>, <a class="enlace" data-abre="fl-luis">Personaje2</a><br>
+              <b>Lugares</b> · <a class="enlace" data-abre="fl-varn">Ciudad1</a>, <a class="enlace" data-abre="fl-lugar">Región2</a>, <a class="enlace" data-abre="fl-lugar">Lugar6</a><br>
+              <b>Eventos</b> · <a class="enlace" data-abre="fl-evento">Evento6</a><br>
+              <b>Imágenes</b> · <a class="enlace" data-abre="ov-imagen">ciudad1.png</a><br>
+              <b>Rotos</b> · <a class="enlace roto" data-abre="pop-roto">Personaje5</a>
+            </div>
+          </div>
+        </details>
+      </div>
+    </div>
+
+    <div class="panel-var" data-panel="cal-dia" data-titulo="Herramientas">
+      <div class="mini-iconos solo-mini">
+        <button class="ico" data-abre="pop-filtros-cal" title="Mostrar (filtros)" data-nota="Qué se muestra en el calendario">≡</button>
+        <button class="ico" data-ir-ultima title="Ir a la última fecha" data-nota="Lleva la vista a la última fecha insertada, sin cambiar el zoom">◷</button>
+        <hr>
+        <button class="ico" data-panel-ir="cal-editor" data-clase-app-quitar="panel-mini" title="Editar calendario" data-nota="Editar calendario">✎</button>
+      </div>
+      <div class="solo-exp herr">
+        <details class="sec2" open><summary data-nota="Filtros: qué se muestra en el calendario. Solo aparecen los de cosas que existen en el proyecto">Mostrar</summary>
+          <div class="filtros-cal">
+            <label><input type="checkbox" checked> Marcas del manuscrito</label>
+            <label><input type="checkbox" checked> Festividades</label>
+            <label><input type="checkbox" checked> Aniversarios</label>
+            <label><input type="checkbox" checked> Estelares</label>
+            <label><input type="checkbox" checked> Estaciones</label>
+          </div>
+        </details>
+        <details class="sec2" open><summary>Última fecha</summary>
+          <div data-nota="La última fecha insertada en el manuscrito"><b>512-03-12</b> <span class="chico gris">· Día6, 12 de Mes3 · estación1 · Capítulo 3</span></div>
+          <button class="h" data-ir-ultima data-nota="Lleva la vista del calendario a esa fecha sin cambiar el zoom: en Año, al año; en Mes, al mes; en Día, al día"><i>◷</i><span>Ir a esa fecha</span></button>
+        </details>
+        <details class="sec2" open><summary>Fechas obsoletas (1)</summary>
+          <div class="chico fila">Personaje4 · nacimiento 490-02-31 <span class="sep"></span><button data-abre="ov-asistente" data-nota="Asistente de fechas obsoletas (§5.4)">Asistente</button></div>
+        </details>
+        <details class="sec2" open><summary>Calendarios</summary>
+          <div class="ed-lista solo-varios-cal" data-nota="Solo aparece si el proyecto tiene más de un calendario. Clic en el nombre: verlo; ✎: editarlo">
+            <div class="ed-fila"><button class="h activo"><span>Calendario1</span></button><span class="chico gris">principal</span><button class="ico" data-panel-ir="cal-editor" title="Editar">✎</button></div>
+            <div class="ed-fila"><button class="h"><span>Calendario2</span></button><button class="ico" data-panel-ir="cal-editor" title="Editar">✎</button></div>
+            <div class="ed-fila"><button class="h"><span>Calendario3</span></button><button class="ico" data-panel-ir="cal-editor" title="Editar">✎</button></div>
+          </div>
+          <button class="h solo-un-cal" data-panel-ir="cal-editor" data-nota="Abre el editor del calendario en este panel. Es un borrador: al final guardas o descartas"><i>✎</i><span>Editar calendario</span></button>
+          <div class="chico simular" data-clase="un-cal" data-nota="Solo de la maqueta: ver el panel con uno o con dos calendarios">(maqueta) 1 / 2 calendarios</div>
+        </details>
+      </div>
+    </div>
+
+    <div class="panel-var cal-ed" data-panel="cal-editor" data-titulo="Editar calendario" data-ancho="340px">
+      <div class="aviso chico" data-nota="El editor trabaja sobre un borrador: la vista del calendario lo muestra en vivo y nada se guarda hasta que pulses Guardar. Si sales con cambios, avisa">
+        <b>Borrador</b> · 3 cambios sin guardar. La vista del calendario muestra el borrador.
+      </div>
+      <div class="fila chico nw"><span class="solo-varios-cal">Editando: <b>Calendario1</b> (principal)</span><span class="sep"></span><button data-expandir-todo data-nota="Expandir o plegar todas las secciones">Expandir / plegar todo</button></div>
+
+      <details class="sec2"><summary>Inicio de la historia <button class="ayuda" data-ayuda title="¿Qué es esto?">?</button></summary>
+        <div class="ayuda-txt chico gris" hidden>El día 0 de la historia: lo de antes es pasado y lo de después, futuro. En la línea de tiempo se ve resaltado. No cambia cómo se escriben las fechas: puedes seguir poniendo fechas anteriores.</div>
+        <label class="ed-fila"><input type="radio" name="inicio" checked> Automático: la primera fecha que insertaste</label>
+        <div class="chico" style="margin-left:22px">Ahora: <b>512-01-02</b> <span class="gris">· Capítulo 1</span></div>
+        <label class="ed-fila"><input type="radio" name="inicio"> Elegirla:</label>
+        <div class="ed-fila" style="margin-left:22px"><span class="ed-l c">Año</span><input class="n" value="512"><span class="ed-l c">Mes</span><select><option>Mes1</option><option>Mes2</option><option>Mes3</option><option>…</option></select><span class="ed-l c">Día</span><input class="n" value="2"></div>
+      </details>
+
+      <details class="sec2" open><summary>Meses (10)</summary>
+        <div class="ed-lista" data-nota="Arrastra ⠿ para reordenar. Cambiar los días o el orden puede dejar fechas obsoletas: al guardar se abre el asistente (§5.4)">
+          <div class="mes-fila cab-col"><span></span><span>Nombre</span><span>Días</span><span></span></div>
+          <div class="mes-fila"><span>⠿</span><input value="Mes1"><input class="n" value="30"><button class="x">×</button></div>
+          <div class="mes-fila cambiado"><span>⠿</span><input value="Mes2"><input class="n" value="30"><button class="x">×</button></div>
+          <div class="chico gris" style="margin:-2px 0 2px 18px">antes 31 · deja 1 fecha obsoleta</div>
+          <div class="mes-fila"><span>⠿</span><input value="Mes3"><input class="n" value="30"><button class="x">×</button></div>
+          <div class="mes-fila"><span>⠿</span><input value="Mes4"><input class="n" value="30"><button class="x">×</button></div>
+          <div class="mes-fila"><span>⠿</span><input value="Mes5"><input class="n" value="30"><button class="x">×</button></div>
+          <div class="mes-fila"><span>⠿</span><input value="Mes6"><input class="n" value="30"><button class="x">×</button></div>
+          <div class="mes-fila"><span>⠿</span><input value="Mes7"><input class="n" value="30"><button class="x">×</button></div>
+          <div class="mes-fila"><span>⠿</span><input value="Mes8"><input class="n" value="30"><button class="x">×</button></div>
+          <div class="mes-fila"><span>⠿</span><input value="Mes9"><input class="n" value="30"><button class="x">×</button></div>
+          <div class="mes-fila"><span>⠿</span><input value="Mes10"><input class="n" value="30"><button class="x">×</button></div>
+        </div>
+        <button class="h"><i>＋</i><span>Mes</span></button>
+      </details>
+
+      <details class="sec2"><summary>Semana · 6 días</summary>
+        <div class="ed-fila"><span class="ed-l">Días por semana</span><input class="n" value="6"></div>
+        <div class="ed-lista" data-nota="El primero es la primera columna de la cuadrícula del mes">
+          <div class="ed-fila cab-col"><span class="ed-l c" style="width:12px">Nº</span><span>Nombre</span></div>
+          <div class="ed-fila"><span class="ed-l c" style="width:12px">1</span><input value="Día1"></div>
+          <div class="ed-fila"><span class="ed-l c" style="width:12px">2</span><input value="Día2"></div>
+          <div class="ed-fila"><span class="ed-l c" style="width:12px">3</span><input value="Día3"></div>
+          <div class="ed-fila"><span class="ed-l c" style="width:12px">4</span><input value="Día4"></div>
+          <div class="ed-fila"><span class="ed-l c" style="width:12px">5</span><input value="Día5"></div>
+          <div class="ed-fila"><span class="ed-l c" style="width:12px">6</span><input value="Día6"></div>
+        </div>
+        <div class="ed-fila" data-nota="Fija en qué día de la semana cae cada fecha. Cambiarlo mueve los días de la semana de todas las fechas, no las fechas"><span class="ed-l">El 0-01-01 cae en</span><select><option>Día1</option><option>Día2</option><option>…</option></select></div>
+      </details>
+
+      <details class="sec2"><summary>Horas</summary>
+        <label class="ed-fila" data-nota="Al activar las horas aparecen campos de hora en otras partes: fases del día, eventos anuales, ciclos especiales, insertar fecha y la vista Día del calendario"><input type="checkbox" checked data-clase="sin-horas"> Usar horas <span class="gris chico">(las fechas pueden llevar hora)</span></label>
+        <div class="solo-horas ed-lista">
+          <div class="ed-fila"><span class="ed-l">Horas por día</span><input class="n" value="20"></div>
+          <div class="ed-item">
+            <div class="fila"><b>Horas por día variables</b><button class="ayuda" data-ayuda title="¿Qué es esto?">?</button></div>
+            <div class="ayuda-txt chico gris" hidden>Cada día puede tener sus propias horas; si no, usa las del proyecto (20). Elige un mes, cámbialo y pulsa Aplicar: pasa a la lista de meses modificados.</div>
+            <div class="hv-modificados ed-lista" data-nota="Meses modificados, en su orden del calendario. Expande uno para ver y editar sus días (los distintos van resaltados)">
+              <details class="ed-item hv-mes" data-mes="9"><summary><b>Mes10</b> <span class="gris">· 6 días distintos</span></summary>
+                <div class="horas-dias" data-horas-dias="31" data-horas="20" data-distintos="26:18,27:17,28:16,29:15,30:14,31:12"></div>
+                <div class="fila"><span class="sep"></span><button class="chico">Quitar cambios del mes</button></div>
+              </details>
+            </div>
+            <div class="ed-fila"><select class="hv-elegir" data-nota="Elige un mes para editarlo. Los meses ya modificados no aparecen aquí: están arriba">
+              <option value="" selected>Elegir mes…</option><option value="0">Mes1</option><option value="1">Mes2</option><option value="2">Mes3</option><option value="3">Mes4</option><option value="4">Mes5</option><option value="5">Mes6</option><option value="6">Mes7</option><option value="7">Mes8</option><option value="8">Mes9</option>
+            </select></div>
+            <div class="hv-edicion ed-item" hidden>
+              <div class="ed-fila"><b class="hv-nombre">Mes</b><span class="sep"></span><span class="ed-l c">todo el mes</span><input class="n hv-todo" placeholder="h"></div>
+              <div class="horas-dias hv-dias"></div>
+              <div class="fila"><span class="sep"></span><button class="chico" data-hv-cancelar>Cancelar</button><button class="chico activo" data-hv-aplicar>Aplicar</button></div>
+            </div>
+          </div>
+        </div>
+      </details>
+
+      <details class="sec2"><summary>Eras (2)</summary>
+        <div class="ed-lista">
+          <div class="ed-fila cab-col"><span style="flex:1">Nombre</span><span style="width:96px">Desde el año</span><span style="width:22px"></span></div>
+          <div class="ed-fila"><input value="Era1"><input class="n" value="0"><button class="x">×</button></div>
+          <div class="ed-fila"><input value="Era2"><input class="n" value="400"><button class="x">×</button></div>
+        </div>
+        <button class="h"><i>＋</i><span>Era</span></button>
+      </details>
+
+      <details class="sec2"><summary>Años especiales (3) <button class="ayuda" data-ayuda title="¿Qué es esto?">?</button></summary>
+        <div class="ayuda-txt chico gris" hidden>Años que suman o quitan días a algunos meses, como el bisiesto. Todo lo demás (semana, horas, estaciones, fases y eventos anuales) es igual que en un año normal. Si dos caen en el mismo año, sus cambios se suman.</div>
+        <details class="ed-item" open><summary><b>Bisiesto</b> · cada 4 años · Mes10 +1</summary>
+          <div class="ed-fila"><span class="ed-l">Nombre</span><input value="Bisiesto"></div>
+          <div class="ed-fila"><span class="ed-l">Cuándo</span><select data-nota="Cada N años (desde un año y, si quieres, hasta otro), todos los años de un tramo o un solo año. Los campos de abajo cambian según lo que elijas"><option>Cada N años</option><option>Todos los años de un tramo</option><option>Un solo año</option></select></div>
+          <div class="ed-fila"><span class="ed-l c">Cada</span><input class="n" value="4"><span class="ed-l c">años, desde el</span><input class="n" value="0"><span class="ed-l c">hasta</span><input class="n" placeholder="—"></div>
+          <div class="chico gris">Cambios en los meses:</div>
+          <div class="ed-lista" data-nota="Cada cambio suma o quita días a un mes. Quitar días puede dejar fechas obsoletas: al guardar se abre el asistente (§5.4)">
+            <div class="ed-fila"><select><option>Mes10</option><option>…</option></select><input class="n" value="+1"><span class="ed-l c">día(s)</span><button class="x">×</button></div>
+          </div>
+          <button class="h"><i>＋</i><span>Cambio</span></button>
+          <div class="ed-fila"><span class="ed-l">Ficha</span><span class="chip" data-abre="pop-enlaces">Costumbre1 ×</span></div>
+          <div class="chico" data-nota="Vista previa: los próximos años especiales desde la última fecha">Próximos: 512 · 516 · 520 · 524…</div>
+        </details>
+        <details class="ed-item"><summary><b>AñoEspecial1</b> · cada 12 años desde 506 · Mes7 +3</summary><div class="chico gris">Mismos campos que Bisiesto.</div></details>
+        <details class="ed-item"><summary><b>AñoEspecial2</b> · un solo año: 600 · Mes9 −10</summary><div class="chico gris">Mismos campos que Bisiesto.</div></details>
+        <button class="h"><i>＋</i><span>Año especial</span></button>
+        <div class="chico gris">Los días que se suman se ven marcados en el calendario.</div>
+      </details>
+
+      <details class="sec2"><summary>Estaciones (4) <button class="ayuda" data-ayuda title="¿Qué es esto?">?</button></summary>
+        <div class="ayuda-txt chico gris" hidden>Pueden cruzar de un año al siguiente (p. ej. de Mes9 a Mes2). El color y la opacidad resaltan la estación en la vista del año.</div>
+        <details class="ed-item" open><summary><b>Estación1</b> · 1 Mes1 → 20 Mes3</summary>
+          <div class="ed-fila"><span class="ed-l">Nombre</span><input value="Estación1"></div>
+          <div class="ed-fila"><span class="ed-l">Desde</span><input class="n" value="1"><select><option>Mes1</option><option>…</option></select></div>
+          <div class="ed-fila"><span class="ed-l">Hasta</span><input class="n" value="20"><select><option>Mes3</option><option>…</option></select></div>
+          <div class="ed-fila" data-nota="Color y opacidad con que se resalta en la vista del año"><span class="ed-l">Resaltado</span><i class="sw" style="background:#ddd"></i><input value="#9bc48a" style="width:72px; flex:none"><input type="range" value="18" title="opacidad 18 %"></div>
+          <div class="ed-fila"><span class="ed-l">Ficha</span><span class="chip" data-abre="pop-enlaces">+ vincular ficha</span></div>
+        </details>
+        <details class="ed-item"><summary><b>Estación2</b> · 21 Mes3 → 30 Mes5 <span class="gris">· sin resaltado</span></summary><div class="chico gris">Mismos campos que Estación1.</div></details>
+        <details class="ed-item"><summary><b>Estación3</b> · 1 Mes6 → 9 Mes9 <span class="gris">· sin resaltado</span></summary><div class="chico gris">Mismos campos que Estación1.</div></details>
+        <details class="ed-item"><summary><b>Estación4</b> · 10 Mes9 → 31 Mes10</summary><div class="chico gris">Mismos campos que Estación1.</div></details>
+        <button class="h"><i>＋</i><span>Estación</span></button>
+      </details>
+
+      <details class="sec2 solo-horas"><summary>Fases del día <button class="ayuda" data-ayuda title="¿Qué es esto?">?</button></summary>
+        <div class="ayuda-txt chico gris" hidden>Momentos del día (alba, mediodía…) con su hora, de 0 a 19. Aparece solo con las horas activadas.</div>
+        <div class="ed-fila chico"><label><input type="radio" name="fases" checked> Una por estación</label><label><input type="radio" name="fases"> Igual todo el año</label></div>
+        <details class="ed-item" open><summary><b>Estación1</b> · 4 fases</summary>
+          <div class="ed-lista">
+            <div class="ed-fila cab-col"><span style="flex:1">Nombre</span><span style="width:46px">Hora</span><span style="width:22px"></span></div>
+            <div class="ed-fila"><input value="Fase1"><input class="n" value="0"><button class="x">×</button></div>
+            <div class="ed-fila"><input value="Fase2"><input class="n" value="5"><button class="x">×</button></div>
+            <div class="ed-fila"><input value="Fase3"><input class="n" value="10"><button class="x">×</button></div>
+            <div class="ed-fila"><input value="Fase4"><input class="n" value="15"><button class="x">×</button></div>
+          </div>
+          <button class="h"><i>＋</i><span>Fase</span></button>
+        </details>
+        <details class="ed-item"><summary><b>Estación2</b> · 4 fases</summary><div class="chico gris">Igual que Estación1, con sus horas.</div></details>
+        <details class="ed-item"><summary><b>Estación3</b> · 4 fases</summary><div class="chico gris">Igual que Estación1, con sus horas.</div></details>
+        <details class="ed-item"><summary><b>Estación4</b> · 4 fases</summary><div class="chico gris">Igual que Estación1, con sus horas.</div></details>
+      </details>
+
+      <details class="sec2"><summary>Eventos anuales (6)</summary>
+        <div class="fila chico" data-nota="Filtrar por tipo"><button class="activo">Todos</button><button>Festividades</button><button>Aniversarios</button><button>Estelares</button></div>
+        <details class="ed-item" open><summary><b>Festividad4</b> · 15 Mes3 · festividad</summary>
+          <div class="ed-fila"><span class="ed-l">Nombre</span><input value="Festividad4"></div>
+          <div class="ed-fila"><span class="ed-l">Fecha</span><input class="n" value="15"><select><option>Mes3</option><option>…</option></select></div>
+          <div class="ed-fila solo-horas"><span class="ed-l">Hora</span><input class="n" placeholder="—"><span class="chico gris">opcional</span></div>
+          <div class="ed-fila"><span class="ed-l">Tipo</span><select data-nota="Los tipos se pueden ampliar con tipos propios"><option>festividad</option><option>aniversario</option><option>estelar</option><option>+ tipo propio…</option></select></div>
+          <div class="ed-fila"><span class="ed-l">Repetir cada</span><input class="n" placeholder="1"><span class="chico gris">años (vacío = cada año)</span></div>
+          <div class="ed-fila"><span class="ed-l">Desde el año</span><input class="n" value="120"></div>
+          <div class="ed-fila" style="align-items:flex-start"><span class="ed-l">Descripción</span><textarea rows="2">Qué se celebra o qué pasa ese día.</textarea></div>
+          <div class="ed-fila"><span class="ed-l">Ficha</span><span class="chip" data-abre="pop-enlaces">Costumbre2 ×</span></div>
+        </details>
+        <details class="ed-item"><summary><b>Festividad1</b> · 1 Mes1 · festividad</summary><div class="chico gris">Mismos campos.</div></details>
+        <details class="ed-item"><summary><b>Hecho1</b> · 3 Mes1 · aniversario · desde 121</summary><div class="chico gris">Mismos campos.</div></details>
+        <details class="ed-item"><summary><b>Estelar2</b> · 21 Mes5 · estelar · cada 7 años · hora 11</summary><div class="chico gris">Mismos campos.</div></details>
+        <details class="ed-item"><summary><b>Festividad2</b> · 9 Mes7 · festividad</summary><div class="chico gris">Mismos campos.</div></details>
+        <details class="ed-item"><summary><b>Festividad3</b> · 31 Mes10 · festividad <span class="gris">· solo en bisiestos</span></summary><div class="chico gris">El 31 de Mes10 solo existe en años bisiestos.</div></details>
+        <button class="h"><i>＋</i><span>Evento anual</span></button>
+      </details>
+
+      <details class="sec2"><summary>Otros calendarios <button class="ayuda" data-ayuda title="¿Qué es esto?">?</button></summary>
+        <div class="ayuda-txt chico gris" hidden>Para historias con más de un mundo o cultura: cada calendario tiene sus meses, semanas, horas y eventos. Al insertar una fecha eliges en qué calendario está. Cada par de calendarios se vincula a su manera, o no se vincula.</div>
+        <div class="ed-lista">
+          <div class="ed-fila"><b style="flex:1">Calendario1</b><span class="chico gris">principal · editando</span></div>
+          <div class="ed-fila solo-varios-cal"><span style="flex:1">Calendario2</span><button class="chico">Editar</button><button class="x" data-nota="Quitar el calendario: si hay fechas escritas con él, pide qué hacer con ellas">×</button></div>
+          <div class="ed-fila solo-varios-cal"><span style="flex:1">Calendario3</span><button class="chico">Editar</button><button class="x">×</button></div>
+        </div>
+        <button class="h" data-abre="ov-nuevo-cal"><i>＋</i><span>Agregar calendario</span></button>
+        <div class="ed-item solo-varios-cal" data-nota="Cada vínculo es de un par de calendarios y tiene su propia forma; no hace falta vincularlos todos">
+          <b>Vínculos</b>
+          <div class="ed-lista">
+            <div class="ed-fila"><span style="flex:1">Calendario1 ↔ Calendario2 · <b>conversión</b> <span class="gris chico">· 1 día en Calendario1 = 1 hora en Calendario2</span></span><button class="chico" data-abre="ov-vinculo">Editar</button></div>
+            <div class="ed-fila"><span style="flex:1">Calendario2 ↔ Calendario3 · <b>uno tras otro</b> <span class="gris chico">· Calendario3 sigue desde 12-05-03 de Calendario2</span></span><button class="chico" data-abre="ov-vinculo">Editar</button></div>
+          </div>
+          <div class="chico gris">Calendario1 y Calendario3 no están vinculados.</div>
+          <button class="h" data-abre="ov-vinculo"><i>＋</i><span>Vincular dos calendarios</span></button>
+        </div>
+      </details>
+
+      <div class="ed-pie">
+        <div class="fila"><button data-abre="pop-preset-cal" data-nota="Cargar un preset (reemplaza el borrador) o guardar este calendario como preset">Preset ▾</button><button data-nota="Restablecer: deshace los cambios del borrador y vuelve al calendario guardado">Restablecer</button>
+          <span class="sep"></span><button data-abre="ov-descartar-cal" data-nota="Descartar: pide confirmación si hay cambios">Descartar</button><button class="activo" data-abre="ov-asistente" data-nota="Guardar: si los cambios afectan fechas ya escritas, abre el asistente de fechas obsoletas">Guardar</button></div>
+      </div>
+    </div>
+
+    <div class="panel-var" data-panel="timeline" data-titulo="Herramientas">
+      <div class="mini-iconos solo-mini">
+        <button class="ico" data-tl-ultima title="Ir a la última fecha" data-nota="Lleva la vista a la última fecha insertada, en el tiempo y a la altura de su ruta, sin cambiar el zoom">◷</button>
+        <button class="ico" data-tl-zoom="todo" title="Ver todo" data-nota="Encuadra toda la línea de tiempo">⤢</button>
+      </div>
+      <div class="solo-exp herr">
+        <details class="sec2" open><summary>Vista</summary>
+          <button class="h" data-tl-ultima data-nota="Lleva la vista a la última fecha insertada, en el tiempo y a la altura de su ruta, sin cambiar el zoom"><i>◷</i><span>Ir a la última fecha</span></button>
+          <div class="fila chico"><span class="gris">Modo</span><button class="activo" data-tl-modo="horizontal" data-nota="El tiempo corre hacia la derecha; la regla, arriba">Horizontal</button><button data-tl-modo="vertical" data-nota="La misma línea de tiempo en cascada hacia abajo: el tiempo corre hacia abajo, la regla va a la derecha junto al menú y las rutas se abren hacia los lados">Vertical</button></div>
+          <div class="fila chico" data-nota="Saltos de zoom. Solo aparecen los que sirven según cuánto tiempo abarca el proyecto: con unos días, Semana, Día y Horas; con más de dos semanas, también Mes; con varios meses, ½ año; con más de 6 meses, 1 año, y así hacia arriba (2, 4, 6, 8 y 10 años como máximo). Todo, siempre. El ejemplo abarca 23 años, por eso están todos. El zoom libre con la rueda del mouse sigue funcionando"><span class="gris">Zoom</span><button data-tl-zoom="todo">Todo</button><button data-tl-zoom="10a">10 años</button><button data-tl-zoom="8a">8 años</button><button data-tl-zoom="6a">6 años</button><button data-tl-zoom="4a">4 años</button><button data-tl-zoom="2a">2 años</button><button data-tl-zoom="1a">1 año</button><button data-tl-zoom="medio">½ año</button><button data-tl-zoom="mes">Mes</button><button data-tl-zoom="semana">Semana</button><button data-tl-zoom="dia">Día</button><button data-tl-zoom="horas">Horas</button></div>
+        </details>
+        <details class="sec2" open><summary data-nota="Todo lo que tiene fecha aparece en la línea de tiempo. Como en el calendario, solo hay filtros de cosas que existen en el proyecto">Mostrar</summary>
+          <div class="filtros-cal">
+            <label><input type="checkbox" checked data-tl-tipo="ms"> Marcas del manuscrito <span class="gris">●</span></label>
+            <label data-nota="Fichas con un campo fecha: nacimientos, sucesos históricos, eventos…"><input type="checkbox" checked data-tl-tipo="ficha"> Fichas con fecha <span class="gris">○</span></label>
+            <label data-nota="Salen solos de la fecha de nacimiento de cada personaje"><input type="checkbox" checked data-tl-tipo="cumple"> Cumpleaños <span class="gris">◇</span></label>
+            <label><input type="checkbox" checked data-tl-tipo="fiesta"> Festividades <span class="gris">◇</span></label>
+            <label><input type="checkbox" checked data-tl-tipo="estelar"> Estelares <span class="gris">◇</span></label>
+            <label data-nota="Al pasar el mouse por una marca del manuscrito, se marcan también la anterior y la siguiente en el orden en que se escribieron (no en orden de fechas). Apagado por defecto"><input type="checkbox" data-tl-orden> Orden de escritura <span class="gris">al pasar el mouse</span></label>
+          </div>
+        </details>
+        <details class="sec2" open><summary>Rutas (4)</summary>
+          <div class="grupo-t" data-nota="Nivel 1: la Principal; nivel 2: las que nacen de ella; nivel 3: las que nacen de una de nivel 2, y así sin límite">Niveles</div>
+          <div class="filtros-cal tl-niveles" data-nota="Ver u ocultar todas las rutas de un nivel, además de cada ruta por separado. Clic en la línea: cambiar la línea por defecto del nivel"></div>
+          <div class="grupo-t fila">Rutas <span class="sep"></span><button class="chico" data-tl-auto hidden data-nota="Vuelve al orden automático: cada ruta pegada a su madre, del lado con menos líneas">↺ Acomodar solas</button></div>
+          <div class="filtros-cal tl-rutas-lista" data-nota="De arriba abajo, como se ven. Una ruta visible se ve entera, con el camino de las rutas de las que sale hasta donde se separa; de las ocultas solo queda ese camino. Clic en la línea: una línea propia para esa ruta. ↑ ↓ o arrastrar su nombre en el lienzo: cambiarla de lugar. Una ruta nace de una decisión (clic derecho en un evento: Dividir aquí)"></div>
+          <div class="ed-fila chico"><span class="ed-l">Ruta actual</span><select data-tl-foco data-nota="La ruta que sigues: incluye lo de su ruta madre antes de separarse y, si se une, lo de después"><option value="p">Principal</option><option value="orm">Ruta1</option><option value="sela">Ruta2</option><option value="r3">Ruta3</option></select></div>
+          <div class="ed-fila chico"><span class="ed-l">Las demás</span><select data-tl-otras data-nota="Qué pasa con los eventos que no están en la ruta actual"><option value="mostrar">Mostrar</option><option value="atenuar">Atenuar</option><option value="ocultar">Ocultar sus eventos</option></select></div>
+        </details>
+        <details class="sec2"><summary>Ocultar tiempo muerto</summary>
+          <label class="chico" data-nota="Los tramos largos sin nada se achican a un corte ≈"><input type="checkbox" checked data-tl-muerto> activado</label>
+        </details>
+        <details class="sec2"><summary>Diseño</summary>
+          <div class="form chico" style="grid-template-columns:60px 1fr"><span>Lados</span><select data-tl-lados><option value="ambos">Alternar a cada lado</option><option value="separados">Manuscrito a un lado, lo demás al otro</option></select><span>Eventos</span><select data-tl-tarjeta><option value="completa">Tarjeta</option><option value="titulo">Solo título</option><option value="puntos">Solo puntos</option></select></div>
+          <button data-nota="Guarda filtros y diseño como preset (Ajustes → Presets)">Guardar como preset</button>
+        </details>
+      </div>
+    </div>
+
+    <div class="panel-var" data-panel="grafo" data-titulo="Herramientas">
+      <div class="mini-iconos solo-mini"><button class="ico g-encuadrar" title="Ver todo" data-nota="Encuadra todo el grafo">⤢</button></div>
+      <div class="solo-exp herr">
+        <details class="sec2" open><summary>Buscar</summary><input class="g-buscar" placeholder="Nombre de una ficha…" autocomplete="off" data-nota="Lleva el grafo a esa ficha y la elige"></details>
+        <details class="sec2" open><summary data-nota="Desmarca una categoría para ocultar sus nodos. En la app, cada categoría lleva el color de su carpeta">Mostrar</summary>
+          <div class="filtros-cal g-cats"></div>
+          <div class="fila"><button class="g-todas chico">Mostrar todas</button><button class="g-encuadrar chico">⤢ Ver todo</button></div>
+        </details>
+        <details class="sec2" open><summary>Alrededor de</summary>
+          <div class="chico">Ficha elegida: <b class="g-elegida"></b></div>
+          <div class="ed-fila chico"><span class="ed-l">Mostrar</span><select class="g-saltos" data-nota="Propuesta (🔧): solo la ficha elegida y sus vecinos, a 1 o 2 saltos"><option value="0">todo el proyecto</option><option value="1">sus vecinos (1 salto)</option><option value="2">a 2 saltos</option></select></div>
+        </details>
+        <details class="sec2"><summary>Nombres</summary><select class="g-nombres"><option value="enlazados">de los más enlazados</option><option value="siempre">siempre</option><option value="mouse">al pasar el mouse</option></select></details>
+      </div>
+    </div>
+
+    <div class="panel-var" data-panel="versiones" data-titulo="Versión">
+      <h3>Versión1</h3>
+      <div class="chico gris">hace 2 días · 14 archivos cambiados desde entonces</div>
+      <ul class="lista-ref"><li>Capítulo 3 · +1.204 / −310</li><li>Personaje1</li><li>calendar.json</li><li>Mapa1 · capa 3 <span class="gris">(sin comparación visual)</span></li><li class="gris">… 10 más</li></ul>
+      <button>Comparar con ahora</button>
+    </div>
+  </aside>
+
+  <div id="nota"></div>
+
+  <footer class="estado">
+    <button data-abre="fl-fecha" data-nota="Última fecha insertada en el manuscrito: la usan el calendario, el mapa y la línea de tiempo. Clic: vista previa">Última fecha: 512-03-12</button>
+    <button data-abre="pop-ruta" data-nota="Ruta o recorrido activo">Ruta: Principal ▾</button>
+    <span class="sep"></span>
+    <button data-nota="Palabras del archivo y del proyecto">Capítulo 3: 2.340 · Proyecto: 48.210 palabras</button>
+    <button data-abre="pop-metas" data-nota="Meta de palabras escritas hoy. Clic: estadísticas y racha">Hoy 620 / 1.000 <span class="barra-meta"></span></button>
+    <button data-ir="versiones" data-nota="Archivos con cambios sin guardar">1 sin guardar</button>
+    <button data-ir="alertas" data-nota="Alertas: clic abre el panel">⚠ 5</button>
+  </footer>
+</div>
+
+<!-- ============ Menús emergentes ============ -->
+<div id="pop-imagenes" class="pop" hidden>
+  <h4>Insertar imagen <span class="gris">![[…]]</span></h4>
+  <input style="width:100%" placeholder="Filtrar por nombre…" autocomplete="off" data-nota="Sigues escribiendo y la lista se filtra">
+  <div class="fila chico" style="margin:4px 0"><button class="activo">Lista</button><button data-nota="Cuadrícula de miniaturas">Cuadrícula</button><span class="sep"></span><span class="gris">por carpeta</span></div>
+  <div class="grupo-t">Imagenes/Personajes</div>
+  <a class="item item-img"><span class="img mini"></span>personaje1.png<span class="sep"></span><span class="gris">1200×1600</span></a>
+  <a class="item item-img"><span class="img mini"></span>personaje1-boceto.png<span class="sep"></span><span class="gris">800×600</span></a>
+  <a class="item item-img"><span class="img mini"></span>personaje2.jpg<span class="sep"></span><span class="gris">900×1200</span></a>
+  <div class="grupo-t">Imagenes/Ubicaciones</div>
+  <a class="item item-img"><span class="img mini"></span>ciudad1.png<span class="sep"></span><span class="gris">usada 2 veces</span></a>
+  <a class="item item-img"><span class="img mini"></span>lugar6.jpg</a>
+  <div class="grupo-t">Imagenes/Pegadas</div>
+  <a class="item item-img"><span class="img mini"></span>pegada-2026-10-30-1412.png</a>
+  <div class="grupo-t">Traer de fuera del proyecto</div>
+  <a class="item" data-nota="Elegir un archivo de Windows: se COPIA a la carpeta de abajo; el texto solo guarda el nombre">Desde un archivo de Windows…</a>
+  <a class="item" data-nota="Pegar del portapapeles (Ctrl+V): recibe un nombre con la fecha y se puede renombrar">Pegar del portapapeles</a>
+  <div class="fila chico" style="margin-top:4px">Copiar a <select data-nota="Dónde se guarda la copia dentro de Imagenes/"><option>Imagenes/Ubicaciones</option><option>Imagenes/Personajes</option><option>Imagenes/Pegadas</option><option>Imagenes/</option></select></div>
+  <div class="chico gris" style="margin-top:4px">También: arrastrar una imagen de Windows al editor o a la ficha.</div>
+</div>
+
+<div id="pop-enlaces" class="pop" hidden>
+  <h4>Enlazar ficha <span class="gris">[[ o @</span></h4>
+  <input style="width:100%" placeholder="Nombre o alias… (tolera errores)" autocomplete="off">
+  <a class="item" data-cierra>Personaje1 <span class="gris">· Personaje · alias Alias1</span></a>
+  <a class="item">Personaje2 <span class="gris">· Personaje</span></a>
+  <a class="item" data-cierra>Ciudad1 <span class="gris">· Ubicación</span></a>
+  <a class="item">Artefacto1 <span class="gris">· Objeto</span></a>
+  <a class="item">Capítulo 2 <span class="gris">· Manuscrito</span></a>
+  <a class="item" data-abre="ov-nueva-ficha">+ Crear ficha «…»</a>
+</div>
+
+<div id="pop-insertar" class="pop" hidden>
+  <h4>Insertar etiqueta <span class="gris">/</span></h4>
+  <a class="item" data-abre="pop-nuevo-evento">Evento <span class="gris">· pide el nombre</span></a>
+  <a class="item" data-abre="fl-cal" data-modo="Insertar fecha">Fecha <span class="gris">· calendario</span></a>
+  <a class="item" data-abre="fl-insertar-lugar">Lugar <span class="gris">· mapa</span></a>
+  <div class="chico gris" style="margin-top:4px">Personajes: escribe el nombre o [[. Imágenes: ![[ o pegar.</div>
+</div>
+
+<div id="pop-sugerencia" class="pop" hidden>
+  <h4>«Personaje3» coincide con una ficha</h4>
+  <a class="item">Vincular con Personaje3 <span class="gris">(Personaje)</span> <span class="gris">Alt+Enter</span></a>
+  <a class="item">Ignorar aquí</a>
+  <a class="item" data-nota="Se guarda por proyecto en .narralith/, nunca en el texto">No sugerir esta palabra en este proyecto</a>
+  <a class="item" data-nota="Muestra una lista para revisar y luego aplica">Vincular todas las de este archivo…</a>
+</div>
+
+<div id="pop-roto" class="pop" hidden>
+  <h4>[[Personaje5]] no existe</h4>
+  <a class="item" data-abre="ov-nueva-ficha">Crear la ficha «Personaje5»</a>
+  <a class="item">Corregir el enlace…</a>
+  <div class="grupo-t">Parecidas</div>
+  <a class="item">Personaje4 <span class="gris">· Personaje</span></a>
+</div>
+
+<div id="pop-ruta" class="pop" hidden>
+  <h4>Ruta / recorrido</h4>
+  <a class="item">✓ Principal</a><a class="item">Ruta1</a>
+  <a class="item">Recorrido: Principal + Ruta1</a>
+  <div class="grupo-t">Este evento es…</div>
+  <a class="item">Decisión (las rutas se separan)</a><a class="item">Unión (las rutas se juntan)</a><a class="item">Suceso global</a>
+</div>
+
+<div id="pop-metas" class="pop" hidden>
+  <h4>Metas de palabras</h4>
+  <div>Hoy: 620 de 1.000 <span class="barra-meta"></span></div>
+  <div>Capítulo 3: 2.340 de 5.000</div>
+  <div>Racha: 4 días seguidos</div>
+  <div class="caja chico" style="height:60px; margin-top:4px">Palabras escritas por día, últimas semanas</div>
+  <a class="item" data-ir="ajustes">Editar metas…</a>
+</div>
+
+<!-- ============ Diálogos ============ -->
+<div id="ov-paleta" class="overlay" hidden>
+  <div class="dialogo">
+    <input style="width:100%" placeholder="> Escribe un comando…" autocomplete="off">
+    <div class="grupo-t">Archivo</div>
+    <a class="item sel"><span>Guardar</span><span>Ctrl+S</span></a><a class="item"><span>Guardar todo</span><span>Ctrl+Shift+S</span></a><a class="item"><span>Nuevo capítulo</span><span></span></a>
+    <div class="grupo-t">Ir a</div>
+    <a class="item" data-ir="calendario"><span>Calendario</span><span></span></a><a class="item" data-ir="timeline"><span>Línea de tiempo</span><span></span></a><a class="item" data-abre="ov-abrir"><span>Abrir rápido un archivo o ficha</span><span>Ctrl+O</span></a>
+    <div class="grupo-t">Editor</div>
+    <a class="item"><span>Insertar evento</span><span>/</span></a><a class="item"><span>Cambiar modo de etiquetas</span><span>Ctrl+E</span></a><a class="item" data-clase="concentracion"><span>Modo concentración</span><span>F11</span></a>
+    <div class="grupo-t">Worldbuilding</div>
+    <a class="item" data-abre="ov-nueva-ficha"><span>Nueva ficha</span><span></span></a><a class="item" data-w2="anadir"><span>Añadir…</span><span></span></a><a class="item"><span>Vincular todas las menciones de este archivo</span><span></span></a>
+    <div class="grupo-t">App</div>
+    <a class="item"><span>Abrir el registro de QA</span><span>Ctrl+Shift+L</span></a><a class="item"><span>Cambiar tema</span><span></span></a><a class="item" data-ir="ajustes"><span>Ajustes</span><span></span></a><a class="item" data-ir="inicio" data-nota="Guarda y vuelve a la pantalla de inicio"><span>Cerrar proyecto</span><span></span></a>
+  </div>
+</div>
+
+<div id="ov-abrir" class="overlay" hidden>
+  <div class="dialogo">
+    <input style="width:100%" value="ana" autocomplete="off" data-nota="Abrir rápido por nombre; tolera errores">
+    <a class="item sel" data-ir="wb2/personajes.protagonistas.personaje1"><span>Personaje1</span><span class="gris">Worldbuilding/Personajes/Protagonistas</span></a>
+    <a class="item" data-ir="wb2/eventos.sucesos-historicos.suceso1"><span>Suceso1</span><span class="gris">Worldbuilding/Eventos/Sucesos históricos</span></a>
+    <a class="item" data-ir="manuscrito"><span>Capítulo 3</span><span class="gris">Manuscrito · menciona «Personaje1»</span></a>
+  </div>
+</div>
+
+<div id="ov-nueva-ficha" class="overlay" hidden>
+  <div class="dialogo">
+    <h3 style="margin-top:0">Nueva ficha</h3>
+    <div class="form">
+      <span>Nombre</span><input value="Personaje5" autocomplete="off">
+      <span>Carpeta</span><select data-nota="La categoría o subcategoría donde se crea: la ficha nace con los campos de esa carpeta"><option>Personajes/Secundarios</option><option>Personajes/Protagonistas</option><option>Personajes/</option><option>Ubicaciones/</option><option>Objetos y artefactos/</option></select>
+      <span>Nace con</span><span>Rol, Nacimiento, Vive en <span class="gris chico">(los campos de la carpeta; después se agregan o se quitan)</span></span>
+      <span>Alias</span><input placeholder="separados por coma" autocomplete="off">
+      <span>Imagen</span><span><button data-abre="pop-imagenes">Elegir…</button> <span class="gris chico">opcional</span></span>
+    </div>
+    <div class="fila"><span class="sep"></span><button data-cierra>Cancelar</button><button data-cierra data-nota="Crea la ficha y la abre en Worldbuilding; los enlaces [[Personaje5]] se arreglan solos">Crear</button></div>
+  </div>
+</div>
+
+<!-- ============ Ventanas flotantes ============ -->
+<!-- Regla global:un clic en un vínculo abre su vista previa aquí, sin salir de la sección. Un botón lleva a la vista completa. -->
+<div id="fl-fecha" class="flotante" hidden style="width:460px">
+  <div class="barra" data-nota="Vista previa: se arrastra por aquí; puede haber varias abiertas a la vez; Esc las cierra"><span>Fecha · 512-03-10</span><button data-cierra-este>×</button></div>
+  <div class="contenido">
+    <div class="chico gris">Día4, 10 de Mes3 de 512 · evento «Evento6» · ruta Principal</div>
+    <div class="caja chico" style="height:120px; margin-top:6px">Vista previa de la línea de tiempo alrededor de esta fecha: este evento, el anterior y el siguiente, en el carril de su ruta. Se arrastra y se hace zoom como en la timeline; clic en otra marca la muestra aquí.</div>
+    <h3>Ese día</h3>
+    <ul class="lista-ref"><li>Evento6 · Capítulo 3 (este)</li></ul>
+    <div class="pie"><button data-abre="fl-cal" data-modo="Cambiar fecha" data-nota="Abre el calendario para cambiar la fecha de esta marca">Cambiar fecha…</button><span class="sep"></span><button data-ir="calendario">Calendario</button><button data-ir="timeline">Abrir línea de tiempo →</button></div>
+  </div>
+</div>
+
+<div id="fl-lugar" class="flotante" hidden>
+  <div class="barra"><span>Lugar · Ciudad1 · 512-03-10</span><button data-cierra-este>×</button></div>
+  <div class="contenido">
+    <div class="caja chico" style="height:190px">Vista previa del mapa «Mapa1» centrado en Ciudad1, en la fecha de la marca: parches vigentes y pins cercanos. Se mueve y se hace zoom; clic en una zona abre su dibujo hijo aquí mismo.</div>
+    <h3>Aquí, en esa fecha</h3>
+    <ul class="lista-ref"><li>Evento6 · 512-03-10 · Capítulo 3</li><li>Viven aquí: Personaje1, Personaje2, Personaje6…</li></ul>
+    <div class="pie"><button data-abre="pop-cambiar-lugar">Cambiar lugar…</button><span class="sep"></span><button data-abre="fl-varn">Ver ficha</button><button data-ir="mapas">Abrir en Mapas →</button></div>
+  </div>
+</div>
+
+<div id="fl-ana" class="flotante" hidden>
+  <div class="barra"><span>Ficha · Personaje1</span><button data-cierra-este>×</button></div>
+  <div class="contenido">
+    <div class="fila" style="align-items:flex-start; flex-wrap:nowrap">
+      <div class="img" style="width:84px; height:104px; flex:none"><span>personaje1.png</span></div>
+      <div>
+        <b>Personaje1</b> <span class="gris chico">alias Alias1, Alias2</span><br>
+        <span class="chico gris">Protagonista · en Personajes/Protagonistas</span>
+        <dl class="campos chico" style="grid-template-columns:90px 1fr; margin-top:4px"><dt>Rol</dt><dd>protagonista</dd><dt>Nacimiento</dt><dd>489-02-03 (23 años)</dd><dt>Vive en</dt><dd><a class="enlace" data-abre="fl-varn">Ciudad1</a></dd><dt>Especie</dt><dd>Especie1</dd></dl>
+      </div>
+    </div>
+    <p class="chico">Primeras líneas del cuerpo libre de la ficha…</p>
+    <div class="pie"><button data-dividir="wb2/personajes.protagonistas.personaje1" data-nota="Abre la ficha en un grupo nuevo a la derecha, sin dejar el texto">Abrir a un lado</button><button data-ir="wb2/personajes.protagonistas.personaje1">Abrir ficha →</button></div>
+  </div>
+</div>
+
+<div id="fl-luis" class="flotante" hidden>
+  <div class="barra"><span>Ficha · Personaje2</span><button data-cierra-este>×</button></div>
+  <div class="contenido">
+    <div class="fila" style="align-items:flex-start; flex-wrap:nowrap">
+      <div class="img" style="width:84px; height:104px; flex:none"><span>personaje2.jpg</span></div>
+      <div><b>Personaje2</b><br><span class="chico gris">Protagonista · en Personajes/Protagonistas</span>
+        <dl class="campos chico" style="grid-template-columns:90px 1fr; margin-top:4px"><dt>Rol</dt><dd>protagonista</dd><dt>Nacimiento</dt><dd>491-06-10</dd><dt>Vive en</dt><dd><a class="enlace" data-abre="fl-varn">Ciudad1</a></dd></dl></div>
+    </div>
+    <div class="pie"><button data-dividir="wb2/personajes.protagonistas.personaje2">Abrir a un lado</button><button data-ir="wb2/personajes.protagonistas.personaje2">Abrir ficha →</button></div>
+  </div>
+</div>
+
+<div id="fl-varn" class="flotante" hidden>
+  <div class="barra"><span>Ficha · Ciudad1</span><button data-cierra-este>×</button></div>
+  <div class="contenido">
+    <div class="fila" style="align-items:flex-start; flex-wrap:nowrap">
+      <div class="img" style="width:120px; height:80px; flex:none"><span>ciudad1.png</span></div>
+      <div><b>Ciudad1</b><br><span class="chico gris">Ciudad · en Ubicaciones/Ciudades · dentro de Región1</span>
+        <div class="chico" style="margin-top:4px">Habitantes: <a class="enlace" data-abre="fl-ana">Personaje1</a>, <a class="enlace" data-abre="fl-luis">Personaje2</a>, Personaje12</div></div>
+    </div>
+    <div class="pie"><button data-abre="fl-lugar">Ver en el mapa</button><span class="sep"></span><button data-dividir="wb2/ubicaciones.ciudades.ciudad1">Abrir a un lado</button><button data-ir="wb2/ubicaciones.ciudades.ciudad1">Abrir ficha →</button></div>
+  </div>
+</div>
+
+<div id="fl-evento" class="flotante" hidden>
+  <div class="barra"><span>Evento · Evento6</span><button data-cierra-este>×</button></div>
+  <div class="contenido">
+    <div class="chico gris">Tipo1 · Qué pasa en este evento, en pocas palabras.</div>
+    <dl class="campos chico" style="grid-template-columns:90px 1fr; margin-top:6px">
+      <dt>Cuándo</dt><dd><a class="enlace" data-abre="fl-fecha">512-03-10 → 512-03-12</a></dd>
+      <dt>Dónde</dt><dd><a class="enlace" data-abre="fl-lugar">Ciudad1</a> → Región2</dd>
+      <dt>Presentes</dt><dd><a class="enlace" data-abre="fl-ana">Personaje1</a>, <a class="enlace" data-abre="fl-luis">Personaje2</a></dd>
+      <dt>Ruta</dt><dd>Principal · decisión: aquí se separa «Ruta1»</dd>
+      <dt>Antes / después</dt><dd>Evento4 · Evento7</dd>
+    </dl>
+    <div class="pie"><button data-dividir="wb2/eventos.evento6">Abrir a un lado</button><button data-ir="wb2/eventos.evento6">Abrir ficha →</button></div>
+  </div>
+</div>
+
+<div id="fl-presentes" class="flotante" hidden>
+  <div class="barra"><span>Presentes · Evento6</span><button data-cierra-este>×</button></div>
+  <div class="contenido">
+    <div class="fila">
+      <div class="tarjeta" data-abre="fl-ana" style="width:120px; cursor:pointer"><div class="img" style="height:60px"><span>personaje1.png</span></div><div class="cuerpo"><b>Personaje1</b></div></div>
+      <div class="tarjeta" data-abre="fl-luis" style="width:120px; cursor:pointer"><div class="img" style="height:60px"><span>personaje2.jpg</span></div><div class="cuerpo"><b>Personaje2</b></div></div>
+    </div>
+    <div class="chico gris" style="margin-top:6px">Mencionados en el texto (no cuentan como presentes): Personaje5 ⚠</div>
+    <div class="pie"><button data-abre="pop-enlaces">Editar presentes…</button></div>
+  </div>
+</div>
+
+<div id="fl-ruta" class="flotante" hidden>
+  <div class="barra"><span>Ruta · Principal</span><button data-cierra-este>×</button></div>
+  <div class="contenido">
+    <div class="caja chico" style="height:100px">Vista previa de los carriles: Principal y Ruta1, con la bifurcación en este evento.</div>
+    <div class="chico" style="margin-top:6px">Este evento es una <b>decisión</b>: aquí se separa «Ruta1».</div>
+    <div class="pie"><button data-abre="pop-ruta">Cambiar…</button><span class="sep"></span><button>Ficha de la ruta</button><button data-ir="timeline">Abrir en la línea de tiempo →</button></div>
+  </div>
+</div>
+
+<div id="fl-tl" class="flotante" hidden>
+  <div class="barra"><span class="fl-titulo">Evento</span><button data-cierra-este>×</button></div>
+  <div class="contenido">
+    <div class="chico gris tl-que"></div>
+    <dl class="campos chico" style="grid-template-columns:70px 1fr; margin-top:6px">
+      <dt>Cuándo</dt><dd class="tl-cuando"></dd>
+      <dt>Rutas</dt><dd class="tl-rutas"></dd>
+      <dt>Viene de</dt><dd class="tl-de"></dd>
+    </dl>
+    <div class="pie"><button class="tl-ir" data-ir="manuscrito">Ir al párrafo →</button></div>
+  </div>
+</div>
+
+<div id="fl-mapa" class="flotante" hidden>
+  <div class="barra"><span class="fl-titulo">Lugar</span><button data-cierra-este>×</button></div>
+  <div class="contenido">
+    <h3>Aquí, en esta fecha</h3>
+    <ul class="lista-ref m-aqui"></ul>
+    <dl class="campos chico" style="grid-template-columns:90px 1fr">
+      <dt>Antes</dt><dd class="m-antes"></dd>
+      <dt>Después</dt><dd class="m-despues"></dd>
+      <dt>Viven aquí</dt><dd class="m-viven"></dd>
+    </dl>
+    <div class="pie"><button class="m-plano" data-nota="Abre su dibujo hijo en una ventana flotante">Abrir plano</button><span class="sep"></span><button class="m-ficha" data-ir="wb2/ubicaciones.ciudades.ciudad1">Abrir ficha →</button></div>
+  </div>
+</div>
+
+<div id="fl-grafo" class="flotante" hidden>
+  <div class="barra"><span class="fl-titulo">Ficha</span><button data-cierra-este>×</button></div>
+  <div class="contenido" style="max-width:360px">
+    <div class="chico gris g-que"></div>
+    <h3>Enlaces</h3>
+    <div class="g-vecinos" data-nota="Clic en un vecino: el grafo va a esa ficha"></div>
+    <div class="pie"><button class="g-centrar" data-g-ir="" data-nota="Muestra solo esta ficha y sus vecinos">Centrar aquí</button><span class="sep"></span><button class="g-abrir" data-ir="wb2">Abrir ficha →</button></div>
+  </div>
+</div>
+
+<div id="fl-cal" class="flotante" hidden style="width:430px">
+  <div class="barra"><span class="fl-titulo">Insertar fecha</span><button data-cierra-este>×</button></div>
+  <div class="contenido">
+    <div class="fila solo-varios-cal" style="margin-bottom:4px" data-nota="Solo si hay más de un calendario: en cuál está esta fecha">Calendario <select><option>Calendario1</option><option>Calendario2</option><option>Calendario3</option></select></div>
+    <div class="fila">Fecha <input value="512-03-12" style="width:100px" autocomplete="off"><span class="solo-horas">Hora <input placeholder="—" style="width:44px" autocomplete="off"></span><span class="chico gris">Día6, 12 de Mes3 de 512 · válida</span></div>
+    <div class="chico gris" style="margin-top:6px">Años (• = ya tiene fechas)</div>
+    <div class="tira"><button>510 •</button><button>511 •</button><button class="activo">512 •</button><button>513</button></div>
+    <div class="chico gris" style="margin-top:4px">Meses</div>
+    <div class="tira"><button>Mes1</button><button>Mes2 •</button><button class="activo">Mes3 •</button><button>Mes4 •</button><button>Mes5</button><button>…</button></div>
+    <div class="dias" style="margin-top:6px; font-size:11px" data-dias="30" data-marcas="10,12,14" data-anuales="15" data-hoy="12" data-estacion="1,20"></div>
+    <div class="chico gris" style="margin-top:4px">Semana: Día1 7 · Día2 8 · Día3 9 · Día4 10 • · Día5 11 · <b>Día6 12 •</b></div>
+    <div class="fila chico" style="margin-top:8px"><b>Dónde cae en la línea de tiempo</b><span class="sep"></span>
+      <button data-clase="sin-tl-prev" data-nota="Ocultar o mostrar la línea de tiempo en esta ventana">Ocultar / mostrar</button></div>
+    <div class="caja chico tl-prev" style="height:80px; margin-top:4px">Vista previa de la línea de tiempo con una marca provisional en el día elegido, entre «Evento6» (512-03-10) y «Evento7» (512-03-12), en el carril de la ruta Principal. Se mueve al elegir otro día.</div>
+    <div class="pie"><button data-cierra-este>Cancelar</button><button class="fl-ok" data-cierra-este>Insertar</button></div>
+  </div>
+</div>
+
+<div id="fl-insertar-lugar" class="flotante" hidden style="width:430px">
+  <div class="barra"><span>Insertar lugar · 512-03-12</span><button data-cierra-este>×</button></div>
+  <div class="contenido">
+    <input style="width:100%" placeholder="Buscar ubicación…" autocomplete="off">
+    <div class="caja chico" style="height:200px; margin-top:6px">Mapa en la fecha actual, centrado en la última ubicación (Lugar6). Clic en un lugar que existe para elegirlo, o en un punto vacío para crear uno nuevo (crea la ficha de Ubicación y su pin).</div>
+    <div class="pie"><button data-cierra-este>Cancelar</button><button data-cierra-este>Insertar</button></div>
+  </div>
+</div>
+
+<div id="pop-preset-cal" class="pop" hidden>
+  <h4>Presets de calendario</h4>
+  <div class="grupo-t">De fábrica</div>
+  <a class="item">Demostración (gregoriano) · español</a><a class="item">Demostración (gregoriano) · inglés</a>
+  <a class="item">En blanco · español</a><a class="item">En blanco · inglés</a>
+  <div class="grupo-t">Tuyos (data/presets/)</div>
+  <a class="item">Calendario1</a>
+  <a class="item" data-nota="Guarda este calendario en data/presets/ para usarlo en otros proyectos">Guardar este calendario como preset…</a>
+  <div class="chico gris" style="margin-top:4px">Cargar un preset reemplaza el borrador; nada se guarda hasta que pulses Guardar.</div>
+</div>
+
+<div id="ov-nuevo-cal" class="overlay" hidden>
+  <div class="dialogo" style="width:520px">
+    <h3 style="margin-top:0">Agregar calendario</h3>
+    <div class="form">
+      <span>Nombre</span><input value="Calendario2" autocomplete="off">
+      <span>Empezar desde</span><select><option>En blanco</option><option>Copia del Calendario1</option><option>Preset: Demostración (gregoriano)</option><option>Preset: Calendario1</option></select>
+      <span>Vínculo</span><span data-nota="Puede no tener vínculo (mundos sin relación) o vincularse con uno de los otros; cada vínculo se configura aparte"><select><option>Sin vínculo por ahora</option><option>Vincular con Calendario1…</option><option>Vincular con Calendario2…</option></select></span>
+      <span>Ficha</span><span><span class="chip" data-abre="pop-enlaces">+ vincular ficha</span> <span class="chico gris">p. ej. el mundo donde se usa</span></span>
+    </div>
+    <div class="fila"><span class="sep"></span><button data-cierra>Cancelar</button><button class="activo" data-cierra>Crear y editar</button></div>
+  </div>
+</div>
+
+<div id="ov-vinculo" class="overlay" hidden>
+  <div class="dialogo" style="width:580px">
+    <h3 style="margin-top:0">Vincular dos calendarios</h3>
+    <div class="form" style="grid-template-columns:110px 1fr">
+      <span>Calendario A</span><select><option>Calendario1</option><option>Calendario2</option><option>Calendario3</option></select>
+      <span>Calendario B</span><select><option>Calendario2</option><option>Calendario1</option><option>Calendario3</option></select>
+    </div>
+    <div class="ed-lista vinculos">
+      <label><input type="radio" name="vinc" data-pon="vinculo:no"> <b>Sin vínculo</b> <span class="chico gris">— mundos sin relación: cada uno tiene su propia línea de tiempo.</span></label>
+      <label><input type="radio" name="vinc" data-pon="vinculo:punto"> <b>Punto de equivalencia</b> <span class="chico gris">— una fecha de A es una fecha de B, y desde ahí avanzan al mismo ritmo.</span></label>
+      <label><input type="radio" name="vinc" data-pon="vinculo:conv" checked> <b>Conversión</b> <span class="chico gris">— el tiempo pasa distinto en cada uno (p. ej. un día en la Tierra es una hora en el otro mundo).</span></label>
+      <label><input type="radio" name="vinc" data-pon="vinculo:seguido"> <b>Uno tras otro</b> <span class="chico gris">— la historia pasa de A a B: en la línea de tiempo, B sigue donde se deja A.</span></label>
+    </div>
+    <div class="v-ancla ed-item">
+      <div class="ed-fila"><span class="ed-l">Equivalencia</span>La fecha <input value="540-06-20" style="width:80px; flex:none"> de A es la <input value="0-01-01" style="width:70px; flex:none"> de B</div>
+    </div>
+    <div class="v-tasa ed-item">
+      <div class="ed-fila"><span class="ed-l">Ritmo</span><input class="n" value="1" style="width:46px; flex:none"><select style="flex:none"><option>día</option><option>hora</option><option>año</option></select> en A = <input class="n" value="1" style="width:46px; flex:none"><select style="flex:none"><option>hora</option><option>día</option><option>año</option></select> en B</div>
+    </div>
+    <div class="v-seguido ed-item">
+      <div class="ed-fila"><span class="ed-l">Cambio</span>B empieza en la fecha <input value="12-05-03" style="width:80px; flex:none"> de A</div>
+    </div>
+    <div class="caja chico" style="margin-top:8px" data-nota="Cómo quedarían en la línea de tiempo (su diseño es P(b) y la etapa 4)">Vista previa: ——— Calendario A ——— | ——— Calendario B ———</div>
+    <div class="fila" style="margin-top:8px"><span class="sep"></span><button data-cierra>Cancelar</button><button class="activo" data-cierra>Guardar vínculo</button></div>
+  </div>
+</div>
+
+<div id="pop-filtros-cal" class="pop" hidden>
+  <h4>Mostrar</h4>
+  <div class="filtros-cal">
+    <label><input type="checkbox" checked> Marcas del manuscrito</label><label><input type="checkbox" checked> Festividades</label>
+    <label><input type="checkbox" checked> Aniversarios</label><label><input type="checkbox" checked> Estelares</label><label><input type="checkbox" checked> Estaciones</label>
+  </div>
+</div>
+
+<div id="fl-dia" class="flotante" hidden>
+  <div class="barra"><span class="fl-titulo">Día · 12 de Mes3, 512</span><button data-cierra-este>×</button></div>
+  <div class="contenido">
+    <div class="chico gris">Día6 · estación1 · Era1</div>
+    <h3>Ese día</h3>
+    <ul class="lista-ref">
+      <li><a class="enlace" data-abre="fl-evento">Evento7</a> · 9:00 · Capítulo 4 · Principal</li>
+      <li><a class="enlace" data-abre="fl-evento">Evento6</a> · en curso desde el 10 · Capítulo 3</li>
+    </ul>
+    <div class="pie"><button data-ir="manuscrito">Ir al texto →</button></div>
+  </div>
+</div>
+
+<div id="ov-descartar-cal" class="overlay" hidden>
+  <div class="dialogo" style="width:420px">
+    <h3 style="margin-top:0">¿Descartar el borrador?</h3>
+    <p>Se pierden los 3 cambios. El calendario vuelve a como estaba guardado.</p>
+    <div class="fila"><span class="sep"></span><button data-cierra>Seguir editando</button><button data-cierra data-panel-ir="cal-dia">Descartar</button></div>
+  </div>
+</div>
+
+<div id="ov-asistente" class="overlay" hidden>
+  <div class="dialogo" style="width:620px" data-nota="Asistente de fechas obsoletas (brief §5.4): nunca reescribe fechas sin preguntar">
+    <h3 style="margin-top:0">El calendario cambió: 7 fechas ya escritas dejan de significar lo mismo</h3>
+    <p class="chico">Mes2 pasó de 31 a 30 días y el AñoEspecial1 suma 3 días a Mes7. Esas fechas se ven en rojo, sin moverse ni borrarse, hasta que las revises.</p>
+    <table class="tabla">
+      <tr><th>Dónde</th><th>Fecha escrita</th><th>Qué pasa</th><th>Con «Conservar distancias»</th></tr>
+      <tr><td>Personaje4 (ficha) · nacimiento</td><td>490-02-31</td><td>Mes2 ya no tiene día 31</td><td>490-03-01</td></tr>
+      <tr><td>Capítulo 2</td><td>506-08-01</td><td>ahora hay 3 días más antes de esta fecha</td><td>506-07-31</td></tr>
+      <tr><td colspan="4" class="gris">… 5 más, en 4 archivos</td></tr>
+    </table>
+    <div style="margin-top:8px; display:flex; flex-direction:column; gap:4px">
+      <label><input type="radio" name="asist"> <b>A. Conservar distancias</b> <span class="chico gris">— recalcula las fechas para que entre una y otra pasen los mismos días. Antes de aplicar, confirma que va a modificar 4 archivos.</span></label>
+      <label><input type="radio" name="asist"> <b>B. Dejar como está</b> <span class="chico gris">— no toca el texto; las fechas siguen en rojo hasta que las revises.</span></label>
+      <label><input type="radio" name="asist" checked> <b>C. A mano</b> (por defecto) <span class="chico gris">— cierra el asistente y corriges tú cada fecha (están en Alertas).</span></label>
+    </div>
+    <div class="fila" style="margin-top:10px"><span class="sep"></span><button data-cierra>Volver al borrador</button><button class="activo" data-cierra data-panel-ir="cal-dia">Guardar el calendario</button></div>
+  </div>
+</div>
+
+<div id="pop-nuevo-evento" class="pop" hidden>
+  <h4>Insertar evento</h4>
+  <div class="fila nw"><input placeholder="Nombre (obligatorio)" autocomplete="off"><button class="ico" data-cierra>+</button></div>
+  <div class="chico gris" style="margin-top:4px">Se crea en el cursor y dura hasta el final del documento o hasta que lo cierres. Toma la fecha y el lugar de la última etiqueta.</div>
+</div>
+
+<div id="pop-contextual" class="pop" hidden>
+  <a class="item">Cortar <span class="gris">Ctrl+X</span></a><a class="item">Copiar <span class="gris">Ctrl+C</span></a>
+  <a class="item" data-nota="Pegar una imagen en el texto guarda una copia dentro del proyecto (Imagenes/)">Pegar <span class="gris">Ctrl+V</span></a>
+  <div class="grupo-t">Insertar</div>
+  <a class="item" data-abre="pop-nuevo-evento">Evento…</a>
+  <a class="item" data-abre="fl-cal" data-modo="Insertar fecha">Fecha…</a>
+  <a class="item" data-abre="fl-insertar-lugar">Lugar…</a>
+  <a class="item" data-abre="pop-enlaces">Personaje o ficha… <span class="gris">[[</span></a>
+  <a class="item" data-abre="pop-imagenes">Imagen… <span class="gris">![[</span></a>
+  <div class="grupo-t">Corrector</div>
+  <a class="item">Agregar «Ciudad1» al diccionario</a>
+</div>
+
+<div id="pop-tl-evento" class="pop" hidden>
+  <h4>Evento</h4>
+  <div class="tl-menu-ms">
+    <a class="item" data-tl-dividir data-nota="Las rutas se separan en este evento (es una decisión). Escribe «branches» en el evento del manuscrito">Dividir aquí… <span class="gris">branches</span></a>
+    <a class="item" data-tl-unir data-nota="Las rutas elegidas terminan en este evento y siguen por la suya. Escribe «joins» en el evento del manuscrito">Unir aquí… <span class="gris">joins</span></a>
+    <div class="chico gris" style="margin-top:4px">Atajo: escribe el campo en este evento del manuscrito. El texto sigue mandando (§7.4).</div>
+  </div>
+  <div class="tl-menu-otro chico gris">Solo una marca del manuscrito puede ser una decisión o una unión de rutas.</div>
+</div>
+
+<div id="pop-tl-linea" class="pop" hidden>
+  <h4>Línea</h4>
+  <div class="chico gris tl-l-sub"></div>
+  <div class="grupo-t">Trazo</div>
+  <div class="fila tl-l-trazos"></div>
+  <div class="grupo-t">Grosor</div>
+  <div class="fila chico tl-l-anchos"></div>
+  <div class="chico gris" style="margin-top:6px">Color: en la app (la maqueta es en blanco y negro).</div>
+  <div class="pie"><button class="tl-l-volver" hidden></button></div>
+</div>
+
+<div id="ov-dividir" class="overlay" hidden>
+  <div class="dialogo" style="width:480px">
+    <h3 style="margin-top:0">Dividir aquí</h3>
+    <div class="chico gris tl-div-ev"></div>
+    <div class="form" style="margin-top:8px">
+      <span>Rutas que nacen aquí</span>
+      <span><span class="tl-div-rutas"></span> <button data-tl-otra data-nota="Una decisión puede abrir varias rutas">+ otra ruta</button></span>
+    </div>
+    <div class="chico" style="margin-top:8px">Se escribe en el evento: <code class="tl-div-codigo"></code></div>
+    <div class="chico gris">La ficha de cada ruta nueva se crea sola en Worldbuilding/Rutas/. Para decir qué capítulos van por cada ruta, se marca <code>route:</code> en el capítulo o, mejor, en su carpeta.</div>
+    <div class="fila"><span class="sep"></span><button data-cierra>Cancelar</button><button class="activo" data-cierra data-nota="En la app: escribe el campo en el manuscrito y la línea de tiempo dibuja las ramas (la maqueta no las dibuja)">Dividir</button></div>
+  </div>
+</div>
+
+<div id="ov-unir" class="overlay" hidden>
+  <div class="dialogo" style="width:480px">
+    <h3 style="margin-top:0">Unir aquí</h3>
+    <div class="chico gris tl-un-ev"></div>
+    <div class="form" style="margin-top:8px">
+      <span>Rutas que terminan aquí</span>
+      <span class="tl-un-rutas" data-nota="Las rutas que existen ese día; se puede unir cualquier combinación"></span>
+    </div>
+    <div class="chico" style="margin-top:8px">Se escribe en el evento: <code class="tl-un-codigo"></code></div>
+    <div class="chico gris">Después de la unión, la historia sigue por la ruta de este evento: <b class="tl-un-sigue"></b>.</div>
+    <div class="fila"><span class="sep"></span><button data-cierra>Cancelar</button><button class="activo" data-cierra data-nota="En la app: escribe el campo en el manuscrito y la línea de tiempo dibuja la unión (la maqueta no la dibuja)">Unir</button></div>
+  </div>
+</div>
+
+<div id="pop-cambiar-lugar" class="pop" hidden>
+  <h4>Cambiar lugar</h4>
+  <input style="width:100%" placeholder="Buscar ubicación…" autocomplete="off">
+  <a class="item">Ciudad1 <span class="gris">· actual</span></a><a class="item">Región2</a><a class="item" data-abre="fl-insertar-lugar">Elegir en el mapa…</a>
+</div>
+
+<div id="ov-imagen" class="overlay" hidden>
+  <div class="dialogo" style="width:820px">
+    <div class="img" style="height:440px"><span>ciudad1.png</span></div>
+    <div class="fila chico" style="margin-top:6px"><span>ciudad1.png · 1600×900 · Imagenes/Ubicaciones · usada 2 veces</span><span class="sep"></span><button>Mostrar en el explorador</button><button data-cierra>Cerrar</button></div>
+  </div>
+</div>
+
+<script src="maqueta.js"></script>
+<script src="wb2.js"></script>
+<script src="mapa.js"></script>
+<script src="grafo.js"></script>
+</body>
+</html>
