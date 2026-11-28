@@ -1,0 +1,550 @@
+/* Copia de los tokens de la app (src/renderer/styles: tokens.css, themes/light.css y themes/dark.css) del 2026-11-28,
+   para que la maqueta del códice se vea como la app de hoy. No se edita aquí: si cambian los de la app, se vuelve a copiar. */
+
+/* Tokens que no cambian con el tema: tipografía, espaciados, bordes y movimiento (brief §10.1).
+   Los colores y las sombras viven en themes/. Estos archivos son los únicos donde se escriben valores. */
+
+:root {
+  /* Fuentes: tres familias que vienen dentro de la app (fonts.css) y qué familia usan la interfaz y el manuscrito.
+     Los Ajustes cambian `--font-ui` y `--font-manuscript` para que apunten a otra familia (brief §10.1). */
+  --font-sans: 'Inter', system-ui, sans-serif;
+  --font-serif: 'Literata', Georgia, serif;
+  --font-dyslexia: 'OpenDyslexic', 'Comic Sans MS', sans-serif;
+  --font-ui: var(--font-sans);
+  --font-manuscript: var(--font-serif);
+
+  --text-xs: 0.75rem;
+  --text-sm: 0.8125rem;
+  --text-md: 0.9375rem;
+  --text-lg: 1.125rem;
+  --text-xl: 1.375rem;
+  --text-2xl: 1.75rem;
+
+  --leading-tight: 1.25;
+  --leading-normal: 1.5;
+  --leading-loose: 1.75;
+
+  --weight-normal: 400;
+  --weight-medium: 500;
+  --weight-semibold: 600;
+  --weight-bold: 700;
+
+  --space-1: 0.25rem;
+  --space-2: 0.5rem;
+  --space-3: 0.75rem;
+  --space-4: 1rem;
+  --space-5: 1.5rem;
+  --space-6: 2rem;
+  --space-7: 3rem;
+  --space-8: 4rem;
+
+  --radius-sm: 0.25rem;
+  --radius-md: 0.5rem;
+  --radius-lg: 0.75rem;
+  --radius-full: 9999px;
+
+  --border-width: 1px;
+  --border-width-strong: 2px;
+  --focus-ring-width: 2px;
+
+  --duration-fast: 120ms;
+  --duration-normal: 200ms;
+  --duration-slow: 320ms;
+  /* Cuánto se queda a la vista el rótulo «Esc o F11 para salir» de concentración sin barra de estado (brief §4.7). */
+  --duration-focus-hint: 3500ms;
+  --ease-standard: cubic-bezier(0.2, 0, 0, 1);
+
+  /* Medidas de la ventana (brief §1.2): todas las barras superiores miden lo mismo. El código las lee con
+     readSizePx (lib/sizes.ts), así que van en px. */
+  --size-bar: 36px;
+  /* Vista dividida (brief §1.2): lo menos que mide un grupo de pestañas. */
+  --size-group-min-w: 12rem;
+  /* Metas de palabras (brief §4.7): la barrita de la barra de estado y las barras por día de la ventana. */
+  --size-goal-bar-w: 4rem;
+  --size-goal-bar-h: 0.375rem;
+  --size-stats-chart-h: 5rem;
+  --size-stats-bar-gap: 0.125rem;
+  --size-icon-button: 30px;
+  --size-icon: 18px;
+  --size-icon-small: 14px;
+  --size-badge: 16px;
+  --size-nav: 44px;
+  /* Barra de título propia (brief §1.2): el alto de la fila y el del overlay de los botones del sistema. */
+  --size-titlebar: 32px;
+  --size-titlebar-emblem: 16px;
+  /* Tope del nombre «Proyecto — NarraLith»; más largo se corta con «…». */
+  --size-none: 0px;
+  --size-titlebar-name-max: 16rem;
+  /* Lo que ocupan los botones del sistema a la derecha (lo que el overlay quita de `titlebar-area-width`). */
+  --size-titlebar-controls: calc(100vw - env(titlebar-area-width, 100vw));
+  --size-resizer: 5px;
+  --size-explorer-default: 250px;
+  --size-explorer-min: 160px;
+  --size-explorer-max: 480px;
+  --size-panel-default: 300px;
+  --size-panel-min: 200px;
+  --size-panel-max: 520px;
+  --size-panel-collapsed: 44px;
+  --size-panel-editor: 360px;
+  --size-center-min: 320px;
+  --size-resize-step: 16px;
+
+  /* Paleta de comandos (brief §1.2): ventana flotante sobre todo lo demás. */
+  --size-palette-w: 36rem;
+  --size-palette-top: 12vh;
+  --size-palette-list-max: 20rem;
+  --size-menu-w: 14rem;
+  --size-menu-list-h: 16rem;
+  --size-completion-w: 22rem;
+  --z-overlay: 100;
+
+  /* Ventanas flotantes (brief §1.2): debajo de la paleta y de las confirmaciones, encima del resto. */
+  --size-float-w: 26rem;
+  --size-float-max-h: 70vh;
+  --size-float-top: 96px;
+  --size-float-margin: 8px;
+  --size-float-cascade: 28px;
+  --size-date-hour-w: 4rem;
+  --size-story-window-w: 18rem;
+  --size-field-results-h: 10rem;
+  --size-card-w: 56rem;
+  --size-card-label-w: 10rem;
+  --size-card-body-min-h: 16rem;
+  --size-card-image: 3rem;
+  --size-card-pair-key-w: 10rem;
+  --size-card-table-col-w: 9rem;
+  /* Tarjetas y filas de la ventana de una carpeta (brief §6.1, 3a.8). */
+  --size-tile-w: 13rem;
+  --size-tile-image-h: 6rem;
+  --size-row-thumb: 2.5rem;
+  --size-folder-cover: 7rem;
+  /* Columna de las etiquetas en «Ajustes» de una carpeta (brief §6.1, 3a.9b). */
+  --size-settings-label-w: 8rem;
+  /* Menú emergente pegado a un botón («+ Campo», menú de cada campo; brief §6.1). */
+  --size-popup-w: 18rem;
+  --size-popup-max-h: 24rem;
+  --size-popup-dot: 0.5rem;
+  /* El panel «+ Campo» (buscador y lista de bloques; brief §6.1, 3b.3): más ancho para el tipo de cada campo. */
+  --size-popup-wide-w: 24rem;
+  /* Menú de una mención sin enlace en el editor (brief §6.5). */
+  --size-mention-menu-w: 20rem;
+  /* Buscar (brief §4.4): ancho del formulario del proyecto, columna de la línea y panel del archivo. */
+  --size-search-form-w: 40rem;
+  --size-search-line-w: 5.5rem;
+  --size-find-field-w: 14rem;
+  /* Imágenes del manuscrito (brief §4.6): asa del borde, lista de elegir, cuadrícula y vista en grande. */
+  --size-image-handle-w: 0.5rem;
+  --size-image-pick-h: 16rem;
+  --size-image-thumb: 2rem;
+  --size-image-cell: 6rem;
+  --size-image-view-w: 48rem;
+  --size-image-view-h: 60vh;
+  /* Ventanas que se redimensionan (brief §1.2): asa de la esquina, mínimos y zoom de la imagen en grande (en px: el código los lee). */
+  --size-float-resize-handle: 14px;
+  --size-float-resize-min-w: 320px;
+  --size-float-resize-min-h: 240px;
+  --size-image-zoom-level-w: 3rem;
+  --zoom-image-max: 8;
+  --zoom-image-step: 1.25;
+  --size-scrollbar: 8px;
+  /* Modo concentración (brief §4.7): ancho de lectura, relleno para que el renglón llegue al centro y opacidad de lo atenuado. */
+  --size-focus-measure: 42rem;
+  --size-focus-pad: 40vh;
+  --opacity-dimmed: 0.35;
+  /* «Añadir» (4c.7): lo que solo se muestra en la Vista previa, aún sin añadir. */
+  --opacity-ghost: 0.6;
+  --z-float: 50;
+
+  /* Línea de tiempo (brief §7.6; valores de la maqueta P(b)). En px: el código los lee y se los pasa al núcleo. */
+  --opacity-tl-dim: 0.28;
+  /* Una parada de un recorrido, en la línea de su ruta (4.18: antes era un número suelto en el CSS del nodo). */
+  --opacity-tl-stop: 0.7;
+  --size-tl-ruler-h: 44px;
+  --size-tl-ruler-v: 104px;
+  --size-tl-node-dot: 8px;
+  --size-tl-node-circle: 14px;
+  --size-tl-node-numbered: 30px;
+  --size-tl-node-diamond: 12px;
+  --size-tl-stem: 22px;
+  --size-tl-stem-none: 6px;
+  --size-tl-date-gap: 14px;
+  --size-tl-card-gap: 6px;
+  --size-tl-row-gap: 8px;
+  --size-tl-lane-gap: 10px;
+  --size-tl-lane-min: 18px;
+  --size-tl-lane-min-date: 30px;
+  --size-tl-group-head: 34px;
+  --size-tl-group-head-v: 30px;
+  --size-tl-column-pad: 14px;
+  --size-tl-cut: 44px;
+  --size-tl-frame: 120px;
+  --size-tl-lane-pad: 28px;
+  --size-tl-card-box: 150px;
+  --size-tl-card-pill: 190px;
+  --size-tl-card-chip: 230px;
+  --size-tl-mini: 120px;
+  --size-tl-mini-short: 80px;
+  /* La timeline chica (4.15): alto de su regla delgada y margen a cada lado al encuadrar. */
+  --size-tl-mini-ruler: 34px;
+  --size-tl-mini-margin: 48px;
+  /* Los cuatro números del núcleo que el diseño de la disposición no previó (columna mínima, sitio de la fecha, alto de su línea, codo mínimo). */
+  --size-tl-column-min: 10px;
+  --size-tl-date-space: 4px;
+  --size-tl-date-line: 13px;
+  --size-tl-elbow-min: 2px;
+  /* Cuánto mueven ← → el lienzo y qué margen de carriles debe quedar a la vista al arrastrar (4.9). */
+  --size-tl-arrow-step: 80px;
+  --size-tl-cross-margin: 60px;
+  /* Largo de las rayas de la regla (mayor y menor). */
+  --size-tl-tick-major: 16px;
+  --size-tl-tick-minor: 6px;
+  /* Modo vertical (4.11): cuánto antes de la tarjeta gira el codo del tallo, sangrado de las etiquetas de la regla y de los textos del borde. */
+  --size-tl-elbow-run: 12px;
+  --size-tl-ruler-label-v: 22px;
+  /* Muestra de una línea (panel Rutas y menú de línea) y ancho del menú de línea (4.10). */
+  --size-tl-sample-w: 28px;
+  --size-tl-sample-h: 8px;
+  --size-tl-line-menu-w: 248px;
+  --size-tl-line-menu-gap: 8px;
+  /* Trazos de las líneas (los de `TRAZOS` de la maqueta); `solid` no lleva. */
+  --dash-tl-dashed: 9 5;
+  --dash-tl-dotted: 2 4;
+  --dash-tl-dash-dot: 9 4 2 4;
+  --dash-tl-long-dash: 16 6;
+  /* El contorno de un suceso global en su nodo (4.18; el canvas lo ajusta al perímetro, como el `outline: dashed` de antes). */
+  --dash-tl-node-global: 4 4;
+
+  /* Explorador (brief §1.2): árbol, menú de clic derecho y ventana de confirmación. */
+  --size-tree-row: 26px;
+  --size-tree-indent: 14px;
+  --size-tree-icon: 16px;
+  --size-tree-guide: var(--border-width);
+  --size-tree-icon-sm: 12px;
+  --size-menu-w: 12rem;
+  --size-menu-list-h: 14rem;
+  --size-dialog-w: 26rem;
+  /* Diálogos con formulario (agregar y vincular calendarios, pasar fechas; brief §5.3). */
+  --size-dialog-wide-w: 36rem;
+  --size-dialog-max-h: 80vh;
+  /* Ventana «Añadir» (brief §6.1): ancha y alta, con tres columnas que se desplazan solas. */
+  --size-dialog-large-w: 84rem;
+  --size-dialog-large-h: 78vh;
+  --size-add-side-w: 22rem;
+  --size-add-label-w: 9rem;
+
+  /* Pantalla de inicio (brief §1.2): ancho de las dos columnas y de las etiquetas del formulario. */
+  --size-start-w: 64rem;
+  --size-form-label-w: 7rem;
+  --size-token-name-w: 12rem;
+  --size-token-scope-w: 12rem;
+  --size-swatch: 1rem;
+  --size-shortcut-w: 12rem;
+  --size-color-text-w: 8rem;
+  --size-color-picker: 2rem;
+  --size-color-name-w: 14rem;
+  --size-preset-name-w: 16rem;
+  --size-settings-index-w: 12rem;
+  --size-settings-content-w: 44rem;
+
+  /* Visor del registro de QA (brief §10.2): columnas de la lista. */
+  --size-qa-time-w: 7rem;
+  --size-qa-level-w: 5rem;
+  --size-qa-kind-w: 6.5rem;
+  --size-qa-module-w: 7rem;
+  --size-qa-action-w: 3rem;
+  --size-qa-note-w: 22rem;
+
+  /* Calendario (brief §5.3): cuadrícula del mes y marcas de cada día. */
+  --size-cal-cell-h: 5rem;
+  --size-cal-dot: 0.5rem;
+  --size-cal-flag: 0.875rem;
+  --size-cal-month-w: 44rem;
+  --size-cal-card-w: 13rem;
+  --size-cal-card-cell: 1.5rem;
+  --size-cal-hour-w: 5rem;
+  --size-cal-phase-w: 8rem;
+  --size-cal-strip-item: 3.5rem;
+  --size-cal-legend-swatch: 0.75rem;
+  --size-editor-number-w: 5rem;
+  --size-editor-label-w: 9rem;
+  --size-editor-list-max-h: 12rem;
+  --size-editor-hours-w: 4rem;
+  /* Una fecha escrita (`día.mes.año`) y una unidad (hora, día, año) en los diálogos de vínculos y de pasar fechas. */
+  --size-editor-date-w: 8rem;
+  --size-editor-unit-w: 6rem;
+
+  /* Formato del manuscrito (brief §4.4): títulos 1 a 3 (4 a 6 llevan el tamaño del texto), cita, lista y separador. */
+  --text-h1: var(--text-2xl);
+  --text-h2: var(--text-xl);
+  --text-h3: var(--text-lg);
+  --size-quote-bar: var(--border-width-strong);
+  --size-quote-indent: var(--space-4);
+  --size-list-indent: var(--space-4);
+  --size-bullet-w: 1.25rem;
+  --size-hr-thickness: var(--border-width);
+  --glyph-bullet: '•';
+  --glyph-ellipsis: '…';
+  --glyph-check: '✓';
+
+  /* Contenedores de los paneles Herramientas (brief §1.2): el marco usa `--border-width` y `--color-border`. */
+  --size-container-gap: var(--space-2);
+  --size-container-pad: var(--space-2);
+  --radius-container: var(--radius-sm);
+
+  /* Eventos, chips y modo Fuente del manuscrito (brief §4.4, «Ver»). */
+  --size-event-corner: 0.875rem;
+  --size-event-pad: var(--space-4);
+  --font-mono: ui-monospace, 'Cascadia Code', Consolas, monospace;
+}
+
+/* Movimiento (Ajustes › Apariencia, brief §10.1): `data-motion` lo pone la interfaz en <html>. «normal» usa las
+   duraciones de arriba; «reduced» las deja en 0 para que nada se anime. */
+:root[data-motion='fast'] {
+  --duration-fast: 60ms;
+  --duration-normal: 100ms;
+  --duration-slow: 160ms;
+}
+
+:root[data-motion='reduced'] {
+  --duration-fast: 0ms;
+  --duration-normal: 0ms;
+  --duration-slow: 0ms;
+}
+
+/* Tema claro: crema y gris cálido. Parte de la paleta del repo viejo (brief §10.1).
+   Tiene que definir exactamente los mismos tokens que dark.css (lo comprueba tests/repo/themes.test.ts). */
+
+:root[data-theme='light'] {
+  color-scheme: light;
+
+  --color-bg: oklch(0.97 0.012 85);
+  --color-fg: oklch(0.32 0.02 75);
+  --color-fg-muted: oklch(0.52 0.02 75);
+  --color-surface: oklch(0.95 0.014 85);
+  --color-overlay: oklch(0.96 0.012 85);
+  --color-muted: oklch(0.92 0.012 85);
+  --color-accent: oklch(0.9 0.016 85);
+  --color-primary: oklch(0.42 0.03 75);
+  --color-on-primary: oklch(0.98 0.01 85);
+  --color-danger: oklch(0.55 0.18 25);
+  --color-on-danger: oklch(0.98 0.01 85);
+  --color-border: oklch(0.86 0.014 85);
+  /* Líneas de nivel del árbol (brief §1.2): más tenues que un borde. */
+  --color-tree-guide: oklch(0.9 0.014 85);
+  /* Barra de título propia (brief §1.2): la fila y los botones del sistema que van sobre ella. */
+  --color-titlebar-bg: oklch(0.95 0.014 85);
+  --color-titlebar-fg: oklch(0.32 0.02 75);
+  --color-input: oklch(0.88 0.014 85);
+  /* Barra de desplazamiento global (brief §1.2): pulgar en reposo, con el mouse encima y arrastrado. */
+  --color-scrollbar: oklch(0.52 0.02 75 / 0.28);
+  --color-scrollbar-hover: oklch(0.52 0.02 75 / 0.5);
+  --color-scrollbar-active: oklch(0.52 0.02 75 / 0.7);
+  --color-focus: oklch(0.62 0.03 75);
+
+  /* Enlaces del manuscrito (brief §4.4): bien, roto y ambiguo. */
+  --color-link: oklch(0.45 0.09 250);
+  --color-link-broken: oklch(0.52 0.17 25);
+  --color-link-ambiguous: oklch(0.55 0.14 70);
+  /* Mención sin enlace (brief §6.5): el subrayado punteado suave de lo que se podría vincular. */
+  --color-mention: oklch(0.58 0.05 250);
+  /* El párrafo al que se salta desde el calendario (brief §4.4). */
+  --color-reveal: oklch(0.9 0.09 90);
+  /* Cambios sin guardar sobre el texto (brief §9-A): lo agregado y lo borrado. */
+  --color-diff-add: oklch(0.88 0.1 150);
+  --color-diff-del: oklch(0.9 0.08 25);
+  /* Metas de palabras (brief §4.7): el avance cumplido. */
+  --color-goal-met: oklch(0.62 0.12 150);
+  /* Buscar en el archivo y en el proyecto (brief §4.4): cada coincidencia y la actual. */
+  --color-search-match: oklch(0.9 0.1 95);
+  --color-search-current: oklch(0.8 0.15 65);
+
+  --color-tl-canvas: oklch(0.96 0.014 85);
+  --color-tl-axis: oklch(0.55 0.025 75);
+  --color-tl-cap: oklch(0.45 0.03 75);
+  --color-tl-stem: oklch(0.62 0.02 75);
+  --color-tl-tick: oklch(0.72 0.018 85);
+  --color-tl-date: oklch(0.48 0.025 75);
+  --color-tl-chip-bg: oklch(0.99 0.008 85);
+  --color-tl-chip-border: oklch(0.82 0.016 85);
+  --color-tl-chip-text: oklch(0.3 0.02 75);
+  --color-tl-chip-hover: oklch(0.94 0.014 85);
+  /* Color de las marcas según el tipo de evento (brief §7.3, §7.6): los cinco de fábrica y seis para los propios. */
+  --color-tl-type-journey: oklch(0.62 0.13 230);
+  --color-tl-type-battle: oklch(0.6 0.17 28);
+  --color-tl-type-dialogue: oklch(0.68 0.13 145);
+  --color-tl-type-encounter: oklch(0.7 0.14 70);
+  --color-tl-type-revelation: oklch(0.6 0.15 300);
+  --color-tl-type-own-1: oklch(0.62 0.11 190);
+  --color-tl-type-own-2: oklch(0.62 0.15 340);
+  --color-tl-type-own-3: oklch(0.66 0.13 105);
+  --color-tl-type-own-4: oklch(0.56 0.14 265);
+  --color-tl-type-own-5: oklch(0.66 0.15 50);
+  --color-tl-type-own-6: oklch(0.62 0.12 165);
+  --color-tl-neutral: oklch(0.55 0.02 75);
+  --color-tl-dead: oklch(0.9 0.012 85);
+  --color-tl-global: oklch(0.55 0.12 300 / 0.16);
+
+  --color-cal-manuscript: oklch(0.72 0.08 250);
+  --color-cal-dated: oklch(0.75 0.1 145);
+  --color-cal-birthday: oklch(0.8 0.12 55);
+  --color-cal-festival: oklch(0.78 0.11 25);
+  --color-cal-anniversary: oklch(0.74 0.09 200);
+  --color-cal-stellar: oklch(0.7 0.14 300);
+  --color-cal-season-default: oklch(0.6 0.08 250 / 0.18);
+  --color-cal-season-new: oklch(0.6 0.08 250);
+  --color-cal-last: oklch(0.6 0.14 70);
+  --color-cal-story-start: oklch(0.55 0.12 160);
+
+  /* Paleta de fábrica de las familias de Worldbuilding (brief §3); la persona puede cambiarla por proyecto. */
+  --color-family-characters: #db2777;
+  --color-family-locations: #2563eb;
+  --color-family-events: #c2410c;
+  --color-family-factions: #9333ea;
+  --color-family-character-groups: #e11d48;
+  --color-family-living-beings: #65a30d;
+  --color-family-society: #0f766e;
+  --color-family-religion: #a21caf;
+  --color-family-history: #b45309;
+  --color-family-politics: #b91c1c;
+  --color-family-economy: #047857;
+  --color-family-languages: #0369a1;
+  --color-family-powers: #6d28d9;
+  --color-family-technology: #475569;
+  --color-family-nature: #15803d;
+  --color-family-objects: #ea580c;
+  --color-family-routes: #0e7490;
+  --color-family-other: #71717a;
+
+  --color-route-main: #475569;
+  --color-route-1: #2563eb;
+  --color-route-2: #dc2626;
+  --color-route-3: #16a34a;
+  --color-route-4: #d97706;
+  --color-route-5: #9333ea;
+  --color-route-6: #0891b2;
+  --color-route-7: #db2777;
+  --color-route-8: #65a30d;
+
+  --shadow-sm: 0 1px 2px oklch(0.4 0.03 75 / 0.12);
+  --shadow-md: 0 4px 12px oklch(0.4 0.03 75 / 0.16);
+  --shadow-lg: 0 12px 32px oklch(0.4 0.03 75 / 0.22);
+}
+
+/* Tema oscuro (el de fábrica): gris cálido profundo. Parte de la paleta del repo viejo (brief §10.1).
+   Tiene que definir exactamente los mismos tokens que light.css (lo comprueba tests/repo/themes.test.ts). */
+
+:root[data-theme='dark'] {
+  color-scheme: dark;
+
+  --color-bg: oklch(0.24 0.018 75);
+  --color-fg: oklch(0.93 0.012 85);
+  --color-fg-muted: oklch(0.72 0.016 85);
+  --color-surface: oklch(0.28 0.02 75);
+  --color-overlay: oklch(0.3 0.02 75);
+  --color-muted: oklch(0.34 0.02 75);
+  --color-accent: oklch(0.36 0.022 75);
+  --color-primary: oklch(0.88 0.014 85);
+  --color-on-primary: oklch(0.26 0.018 75);
+  --color-danger: oklch(0.65 0.17 22);
+  --color-on-danger: oklch(0.98 0.01 85);
+  --color-border: oklch(0.4 0.02 75);
+  /* Líneas de nivel del árbol (brief §1.2): más tenues que un borde. */
+  --color-tree-guide: oklch(0.35 0.02 75);
+  /* Barra de título propia (brief §1.2): la fila y los botones del sistema que van sobre ella. */
+  --color-titlebar-bg: oklch(0.28 0.02 75);
+  --color-titlebar-fg: oklch(0.93 0.012 85);
+  --color-input: oklch(0.38 0.02 75);
+  --color-focus: oklch(0.58 0.03 75);
+  /* Barra de desplazamiento global (brief §1.2): pulgar en reposo, con el mouse encima y arrastrado. */
+  --color-scrollbar: oklch(0.72 0.016 85 / 0.28);
+  --color-scrollbar-hover: oklch(0.72 0.016 85 / 0.5);
+  --color-scrollbar-active: oklch(0.72 0.016 85 / 0.7);
+
+  /* Enlaces del manuscrito (brief §4.4): bien, roto y ambiguo. */
+  --color-link: oklch(0.78 0.09 250);
+  --color-link-broken: oklch(0.72 0.16 25);
+  --color-link-ambiguous: oklch(0.8 0.13 80);
+  /* Mención sin enlace (brief §6.5): el subrayado punteado suave de lo que se podría vincular. */
+  --color-mention: oklch(0.68 0.05 250);
+  /* El párrafo al que se salta desde el calendario (brief §4.4). */
+  --color-reveal: oklch(0.42 0.08 90);
+  /* Cambios sin guardar sobre el texto (brief §9-A): lo agregado y lo borrado. */
+  --color-diff-add: oklch(0.4 0.09 150);
+  --color-diff-del: oklch(0.38 0.1 25);
+  /* Metas de palabras (brief §4.7): el avance cumplido. */
+  --color-goal-met: oklch(0.68 0.12 150);
+  /* Buscar en el archivo y en el proyecto (brief §4.4): cada coincidencia y la actual. */
+  --color-search-match: oklch(0.45 0.09 90);
+  --color-search-current: oklch(0.55 0.12 60);
+
+  --color-tl-canvas: oklch(0.26 0.02 75);
+  --color-tl-axis: oklch(0.78 0.014 85);
+  --color-tl-cap: oklch(0.88 0.012 85);
+  --color-tl-stem: oklch(0.62 0.02 75);
+  --color-tl-tick: oklch(0.5 0.02 75);
+  --color-tl-date: oklch(0.75 0.014 85);
+  --color-tl-chip-bg: oklch(0.32 0.022 75);
+  --color-tl-chip-border: oklch(0.45 0.022 75);
+  --color-tl-chip-text: oklch(0.92 0.012 85);
+  --color-tl-chip-hover: oklch(0.36 0.024 75);
+  /* Color de las marcas según el tipo de evento (brief §7.3, §7.6): los cinco de fábrica y seis para los propios. */
+  --color-tl-type-journey: oklch(0.72 0.12 230);
+  --color-tl-type-battle: oklch(0.7 0.15 28);
+  --color-tl-type-dialogue: oklch(0.76 0.12 145);
+  --color-tl-type-encounter: oklch(0.8 0.13 75);
+  --color-tl-type-revelation: oklch(0.72 0.13 300);
+  --color-tl-type-own-1: oklch(0.74 0.1 190);
+  --color-tl-type-own-2: oklch(0.74 0.13 340);
+  --color-tl-type-own-3: oklch(0.78 0.12 105);
+  --color-tl-type-own-4: oklch(0.7 0.12 265);
+  --color-tl-type-own-5: oklch(0.76 0.13 50);
+  --color-tl-type-own-6: oklch(0.75 0.11 165);
+  --color-tl-neutral: oklch(0.7 0.016 85);
+  --color-tl-dead: oklch(0.3 0.02 75);
+  --color-tl-global: oklch(0.7 0.12 300 / 0.18);
+
+  --color-cal-manuscript: oklch(0.55 0.1 250);
+  --color-cal-dated: oklch(0.52 0.09 145);
+  --color-cal-birthday: oklch(0.58 0.11 55);
+  --color-cal-festival: oklch(0.56 0.1 25);
+  --color-cal-anniversary: oklch(0.54 0.08 200);
+  --color-cal-stellar: oklch(0.5 0.12 300);
+  --color-cal-season-default: oklch(0.6 0.08 250 / 0.18);
+  --color-cal-season-new: oklch(0.6 0.08 250);
+  --color-cal-last: oklch(0.85 0.12 85);
+  --color-cal-story-start: oklch(0.75 0.12 160);
+
+  /* Paleta de fábrica de las familias de Worldbuilding (brief §3); la persona puede cambiarla por proyecto. */
+  --color-family-characters: #f472b6;
+  --color-family-locations: #60a5fa;
+  --color-family-events: #f97316;
+  --color-family-factions: #c084fc;
+  --color-family-character-groups: #fb7185;
+  --color-family-living-beings: #a3e635;
+  --color-family-society: #2dd4bf;
+  --color-family-religion: #e879f9;
+  --color-family-history: #fbbf24;
+  --color-family-politics: #f87171;
+  --color-family-economy: #34d399;
+  --color-family-languages: #38bdf8;
+  --color-family-powers: #a78bfa;
+  --color-family-technology: #94a3b8;
+  --color-family-nature: #4ade80;
+  --color-family-objects: #fb923c;
+  --color-family-routes: #22d3ee;
+  --color-family-other: #a1a1aa;
+
+  --color-route-main: #94a3b8;
+  --color-route-1: #60a5fa;
+  --color-route-2: #f87171;
+  --color-route-3: #4ade80;
+  --color-route-4: #fbbf24;
+  --color-route-5: #c084fc;
+  --color-route-6: #22d3ee;
+  --color-route-7: #f472b6;
+  --color-route-8: #a3e635;
+
+  --shadow-sm: 0 1px 2px oklch(0.1 0.01 75 / 0.4);
+  --shadow-md: 0 4px 12px oklch(0.1 0.01 75 / 0.45);
+  --shadow-lg: 0 12px 32px oklch(0.1 0.01 75 / 0.55);
+}
