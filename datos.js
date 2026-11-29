@@ -1550,7 +1550,8 @@
       [`${R}/Obra3/Lealtad.md`]: { cab: { color: '' }, cuerpo: '' },
       [`${R}/Obra3/Engaño.md`]: { cab: { color: '' }, cuerpo: '' },
       [`${U}/Ciudades/Ciudad2.md`]: { cab: { within: [L('Región1')] }, cuerpo: 'La ciudad del mercado.' },
-      [`${E}/Gran Helada.md`]: { cab: { when: ['1.12.529', '28.2.530'] }, cuerpo: 'El invierno en que se heló el puerto.' },
+      // 4d.3 (🔧): «por confirmar», para ver los cinco estados de canon en la pista (BRIEF-TIMELINE 3.6).
+      [`${E}/Gran Helada.md`]: { cab: { when: ['1.12.529', '28.2.530'], status: 'unconfirmed' }, cuerpo: 'El invierno en que se heló el puerto.' },
       [`${E}/Duelo1.md`]: { cab: { when: '9.3.530', status: 'discarded' }, cuerpo: 'Un duelo que se sacó de la historia.' },
       [`${E}/Derrumbe de la puerta.md`]: { cab: { when: '2.2.1@abajo', stories: ['Obra2'] }, cuerpo: 'La puerta de abajo se derrumba.' },
     },

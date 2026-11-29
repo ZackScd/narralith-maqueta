@@ -271,6 +271,8 @@
       if (!h) continue;
       const rutaArchivo = rutaDeArchivo(proyecto, arch);
       const parrafos = String(arch.texto || '').split(/\n+/).filter((l) => l.trim());
+      // Las fichas enlazadas en su texto (`[[X]]`, `[[Carpeta/X|…]]`): «aparecer» también es estar enlazada (§7.6).
+      const enlaces = [...String(arch.texto || '').matchAll(/\[\[([^\]|#]+)/g)].map((m) => m[1].split('/').pop().trim());
       const a = { archivo: arch.archivo, nombre: nombreArchivo(arch.archivo), historia: h.nombre, rutas: rutaArchivo.length ? rutaArchivo.map(clave) : ['principal'], orden: pos++, eventos: [], sueltas: [] };
       h.archivos.push(a);
       arch.eventos.forEach((e, i) => {
@@ -309,6 +311,9 @@
           estado: cab.status || '',
           parteDe: cab['part-of'] ? M.enlaceA(cab['part-of']) : null,
           primeraLinea: parrafos[0] || '',
+          enlaces,
+          // La cabecera tal como está escrita (para «Ver archivo» de Dividir, Unir y Suceso global, 3.10).
+          fuente: e,
           decision: null,
           union: null,
         };
@@ -517,12 +522,15 @@
   }
 
   // Lo anual del calendario del eje, solo en los años en que el manuscrito que se ve tiene fechas (§7.6).
-  function anuales(ix, historias) {
-    const cal = CALS[ix.eje];
+  function aniosConFechas(ix, historias) {
     const anios = new Set();
     for (const h of historias) for (const e of h.eventos) if (e.ancla !== null) anios.add(deAbs(e.ancla, ix.eje).a);
+    return [...anios].sort((x, y) => x - y);
+  }
+  function anuales(ix, historias) {
+    const cal = CALS[ix.eje];
     const lista = [];
-    for (const a of [...anios].sort((x, y) => x - y)) {
+    for (const a of aniosConFechas(ix, historias)) {
       for (const an of cal.anuales) {
         const f = leerFecha(`${an.fecha}.${a}`, ix.eje);
         const r = absDe(f);
@@ -549,6 +557,136 @@
     return inicios
       .map((e, i) => ({ ...e, hasta: inicios[i + 1] ? inicios[i + 1].desde : e.desde + 91 }))
       .filter((e) => e.hasta > desde && e.desde < hasta);
+  }
+
+  // Los cumpleaños de una vida (pregunta 4): solo en los años con fechas del manuscrito que se ve (§7.6) y dentro de la
+  // vida. `edad` es la que cumple ese día.
+  function cumpleanos(c, anios, codigo) {
+    if (c.desde === null || c.desde === undefined) return [];
+    const n = deAbs(c.desde, codigo);
+    const out = [];
+    for (const a of anios) {
+      if (a <= n.a) continue;
+      const r = absDe(leerFecha(`${n.d}.${n.m}.${a}`, codigo));
+      if (r.abs === null || (c.hasta !== null && c.hasta !== undefined && r.abs > c.hasta)) continue;
+      out.push({ abs: r.abs, edad: a - n.a, anio: a });
+    }
+    return out;
+  }
+
+  // ── Rutas que se ven, orden a mano y la línea recta (3.7) ──────────────────────────────────────────────────────
+
+  // Lo que se oculta: las rutas pedidas y las de los niveles ocultos (desde el 2: la Principal no se oculta). Una oculta
+  // cuyo tramo hace falta para llegar a una visible sigue (`forzadas`), como hoy.
+  function ocultasDe(h, { rutas = [], niveles = [] } = {}) {
+    const pedidas = new Set([...rutas].filter((k) => h.rutas.has(k) && k !== 'principal'));
+    for (const r of h.rutas.values()) if (r.clave !== 'principal' && niveles.includes(r.nivel)) pedidas.add(r.clave);
+    const efectivas = new Set(pedidas);
+    const forzadas = new Set();
+    for (const r of h.rutas.values()) {
+      if (pedidas.has(r.clave) || r.desde === null) continue;
+      for (let m = r.madre; m; m = h.rutas.get(m).madre) {
+        if (efectivas.has(m)) {
+          efectivas.delete(m);
+          forzadas.add(m);
+        }
+      }
+    }
+    return { pedidas, efectivas, forzadas };
+  }
+
+  // El orden a mano (3.7, como hoy): las filas siguen `orden` (claves de ruta); las que no están quedan después, en el
+  // orden automático. Las rutas que comparten fila se mueven juntas.
+  function ordenarFilas({ fila, n }, orden) {
+    if (!orden || !orden.length) return { fila, n };
+    const grupos = Array.from({ length: n }, (_, i) => ({ i, rutas: [] }));
+    for (const [k, f] of fila) grupos[f].rutas.push(k);
+    const rango = (g) => {
+      const xs = g.rutas.map((k) => orden.indexOf(k)).filter((x) => x >= 0);
+      return xs.length ? Math.min(...xs) : 1000 + g.i;
+    };
+    const nuevo = new Map([...grupos].sort((a, b) => rango(a) - rango(b)).map((g, j) => [g.i, j]));
+    return { fila: new Map([...fila].map(([k, f]) => [k, nuevo.get(f)])), n };
+  }
+
+  // Una fila arriba o abajo (↑ ↓ en Rutas, arrastrar en la columna): devuelve el orden nuevo, con la primera ruta de cada
+  // fila. `de` y `a` son filas.
+  function moverFila({ fila, n }, de, a) {
+    const primeras = Array.from({ length: n }, () => null);
+    for (const [k, f] of fila) if (primeras[f] === null) primeras[f] = k;
+    const lista = primeras.filter((k) => k !== null);
+    const destino = Math.max(0, Math.min(lista.length - 1, a));
+    const [k] = lista.splice(de, 1);
+    lista.splice(destino, 0, k);
+    return lista;
+  }
+
+  // «Las demás: ocultar» (3.7): el recorrido de la ruta actual en una sola línea, con el color de cada tramo, y en cada
+  // decisión del camino las opciones que no se tomaron, como muñones (un clic cambia la ruta actual).
+  function lineaRecta(h, k) {
+    const tramos = recorrido(h, k);
+    const eventos = eventosDelRecorrido(h, k);
+    const enCamino = new Set(tramos.map((t) => t.ruta));
+    const munones = [];
+    for (const ev of eventos) {
+      if (!ev.decision || !ev.decision.length) continue;
+      for (const op of ev.decision) if (!enCamino.has(op)) munones.push({ ev, ruta: op, nombre: h.rutas.get(op).nombre });
+    }
+    const camino = [];
+    for (const t of tramos) if (camino.at(-1) !== t.ruta) camino.push(t.ruta);
+    // La ruta de cada evento en el camino: la del tramo que lo contiene (un global, la del tramo de ese día).
+    const rutaEn = (ev) => {
+      const t = tramos.find((x) => (ev.global || ev.rutas.includes(x.ruta)) && ev.ancla >= x.desde - 1e-9 && ev.ancla <= x.hasta + 1e-9);
+      return t ? t.ruta : ev.rutas[0] || k;
+    };
+    return { tramos, eventos, munones, camino, rutaEn };
+  }
+
+  // ── Resaltar fichas y «Sin ubicar» (3.12, 3.8) ──────────────────────────────────────────────────────────────────
+
+  // Aparecer en un evento (§7.6): estar entre sus presentes, ser su lugar o estar enlazada en su texto.
+  const apareceEn = (ev, nombre) => ev.presentes.includes(nombre) || ev.lugar === nombre || (ev.enlaces || []).includes(nombre);
+
+  function resaltar(historias, fichas) {
+    const ids = new Set();
+    for (const h of historias) for (const ev of h.eventos) if (fichas.some((f) => apareceEn(ev, f))) ids.add(ev.id);
+    return ids;
+  }
+
+  // Las fichas que aparecen en algún evento de lo que se ve, con en cuántos (las que ofrece el buscador de Resaltar).
+  function fichasQueAparecen(proyecto, historias) {
+    const cuenta = new Map();
+    const nombres = new Set(Object.keys(proyecto.fichas).filter((r) => !proyecto.fichas[r].cab.id && !r.startsWith('Worldbuilding/Rutas/')).map((r) => M.nombreDe(r)));
+    for (const h of historias) {
+      for (const ev of h.eventos) {
+        const aqui = new Set([...ev.presentes, ev.lugar, ...(ev.enlaces || [])].filter((x) => x && nombres.has(x)));
+        for (const x of aqui) cuenta.set(x, (cuenta.get(x) || 0) + 1);
+      }
+    }
+    return [...cuenta.entries()].sort((a, b) => b[1] - a[1] || a[0].localeCompare(b[0], 'es', { numeric: true })).map(([nombre, n]) => ({ nombre, n }));
+  }
+
+  // «Sin ubicar» (✅ §7.6): lo que tiene fecha pero no se puede poner en el eje, con su motivo, su acción y el color de
+  // su ruta.
+  function sinUbicarDe(ix, nombresHistorias) {
+    const eje = CALS[ix.eje];
+    return ix.sinUbicar
+      .filter((s) => !nombresHistorias || nombresHistorias.includes(s.elemento.historia))
+      .map((s) => {
+        const ev = s.elemento;
+        const h = ix.historias.find((x) => x.nombre === ev.historia);
+        const r = h && !ev.global ? h.rutas.get(ev.rutas[0]) : null;
+        const cal = CALS[s.cal];
+        const motivo = {
+          'sin-vinculo': `${cal ? cal.nombre : s.cal} no tiene vínculo con ${eje.nombre}, el calendario del eje`,
+          calendario: `El calendario «${s.cal}» no existe`,
+          'sin-anio': 'La fecha no tiene año',
+          mes: 'Ese mes no existe en su calendario',
+          invalida: 'La fecha no se entiende',
+        }[s.motivo] || s.motivo;
+        const accion = s.motivo === 'sin-vinculo' && cal ? { tipo: 'eje', valor: cal.codigo, texto: `Ver con el eje de ${cal.nombre}` } : { tipo: 'parrafo', valor: ev.archivo, texto: 'Ir al párrafo' };
+        return { ev, historia: ev.historia, nombre: ev.nombre, fecha: s.elemento.fechas[0] ? s.elemento.fechas[0].texto : '', motivo, accion, color: ev.global ? 'var(--color-lt-global)' : r ? r.color : 'var(--color-route-main)', ruta: r ? r.nombre : 'Suceso global' };
+      });
   }
 
   // ── Escala: el tiempo proporcional y los cortes de tiempo muerto (§7.6, 3.5) ───────────────────────────────────
@@ -676,6 +814,9 @@
     anchoCorte: 44,
     lodRatio: 0.6,
     pistaFila: 18,
+    pistaFina: 14,
+    zonaMax: 0.3,
+    anchoNombres: 168,
     regla: 46,
     minimapa: 20,
     codo: 8,
@@ -824,33 +965,57 @@
     const met = { ...MET, ...(met0 || {}) };
     const P = est.preguntas || {};
     const mostrar = est.mostrar || {};
-    const historias = est.historia === 'todas' ? ix.historias.filter((h) => h.eventos.some((e) => e.ancla !== null)) : ix.historias.filter((h) => h.nombre === est.historia);
+    // Con «Todas», una historia de un calendario sin vínculo con el eje no desaparece: queda con su aviso (3.8).
+    const historias = est.historia === 'todas' ? ix.historias.filter((h) => h.eventos.some((e) => e.ancla !== null || e.fechas.length)) : ix.historias.filter((h) => h.nombre === est.historia);
     const pistasPropias = P[2] !== 'b';
     const ctxItems = contextoVisible(proyecto, ix, historias, est);
-    const anu = mostrar.calendario === false ? [] : anuales(ix, historias);
+    const anuTodos = mostrar.calendario === false ? [] : anuales(ix, historias);
     // 1. La escala, con los días que tienen algo.
     const dias = [];
     for (const h of historias) {
       for (const e of h.eventos) if (e.ancla !== null) dias.push(e.ancla, ...e.paradas);
       for (const s of h.sueltas) if (s.ancla !== null) dias.push(s.ancla);
     }
-    for (const c of [...ctxItems, ...anu]) {
+    // Los anuales no cuentan: se repiten cada año y no harían nunca un corte (se dibujan donde ya hay algo).
+    for (const c of ctxItems) {
       dias.push(c.desde);
       if (c.hasta !== null && c.hasta !== undefined) dias.push(c.hasta);
     }
     const trs = tramos(dias, { cortar: mostrar.tiempoMuerto !== false });
+    // Un anual que cae en tiempo muerto no se dibuja (se apilaría en el corte).
+    const anu = anuTodos.filter((c) => trs.some((t) => c.desde >= t.desde && c.desde <= t.hasta));
     const map = mapeo(trs, est.pxPorDia, met.anchoCorte);
     const u0 = map.aU(est.centro) - est.ancho / 2;
     const X = (abs) => map.aU(abs) - u0;
     const ventana = [0, est.ancho];
     const absVentana = [map.deU(u0), map.deU(u0 + est.ancho)];
     const destacados = new Set(est.destacados || []);
-    // 2. Filas e ítems de cada historia.
+    const plegadasH = est.historiasPlegadas || new Set();
+    // 2. Filas e ítems de cada historia. Cada bloque tiene su modo: 'normal'; 'recta' («Las demás: ocultar», 3.7);
+    // 'plegada' (un carril resumen con sus ◆ ▼ ■, 3.8); 'aviso' (sin nada que se ubique en el eje: sin vínculo, 3.8).
     const bloques = historias.map((h) => {
-      const { fila, n } = filasCrono(h, P[3] === 'b' ? 'medio' : 'arriba', est.ocultas || new Set());
-      const filas = Array.from({ length: n }, (_, i) => ({ i, rutas: [], items: [] }));
+      const ubicables = h.eventos.some((e) => e.ancla !== null);
+      const modo = !ubicables ? 'aviso' : plegadasH.has(h.nombre) ? 'plegada' : est.lasDemas === 'ocultar' ? 'recta' : 'normal';
+      const ocu = ocultasDe(h, { rutas: [...(est.ocultas || [])], niveles: est.nivelesOcultos || [] });
+      const actualK = est.rutaActual && h.rutas.has(est.rutaActual) ? est.rutaActual : 'principal';
+      let fila;
+      let n;
+      let recta = null;
+      if (modo === 'normal') ({ fila, n } = ordenarFilas(filasCrono(h, P[3] === 'b' ? 'medio' : 'arriba', ocu.efectivas), (est.orden || {})[h.nombre]));
+      else if (modo === 'recta') {
+        recta = lineaRecta(h, actualK);
+        fila = new Map(recta.camino.map((k) => [k, 0]));
+        n = 1;
+      } else if (modo === 'plegada') {
+        fila = new Map([...h.rutas.values()].filter((r) => r.desde !== null).map((r) => [r.clave, 0]));
+        n = 1;
+      } else {
+        fila = new Map();
+        n = 1;
+      }
+      const filas = Array.from({ length: n }, (_, i) => ({ i, rutas: [], items: [], extraAbajo: 0 }));
       for (const [k, f] of fila) filas[f].rutas.push(k);
-      const tramosActual = est.rutaActual && h.rutas.has(est.rutaActual) ? recorrido(h, est.rutaActual) : recorrido(h, 'principal');
+      const tramosActual = recorrido(h, actualK);
       const sumar = (f, it) => {
         if (!filas[f].items.some((x) => x.clave === it.clave)) filas[f].items.push(it);
       };
@@ -876,19 +1041,58 @@
           enActual,
         };
       };
-      for (const ev of h.eventos) {
-        if (ev.ancla === null) continue;
-        if (ev.global) {
-          for (const [k, f] of fila) if (existe(h.rutas.get(k), ev.ancla)) sumar(f, nuevoItem(ev, k, f, 'global'));
-          continue;
+      // Los muñones (3.7): en la línea recta, las opciones que no se tomaron; en el modo normal, una ruta oculta deja el
+      // suyo en su separación, con «(oculta)». Van debajo de la línea, apilados si salen del mismo punto.
+      const munones = [];
+      if (modo === 'normal') {
+        for (const k of ocu.pedidas) {
+          const r = h.rutas.get(k);
+          if (!ocu.efectivas.has(k) || !r.nace || r.nace.ancla === null || !fila.has(r.madre)) continue;
+          munones.push({ ev: r.nace, ruta: k, nombre: `${r.nombre} (oculta)`, color: r.color, tipo: 'oculta', fila: fila.get(r.madre) });
         }
-        for (const k of ev.rutas) if (fila.has(k)) sumar(fila.get(k), nuevoItem(ev, k, fila.get(k), formaDe(ev, h, k)));
+      } else if (modo === 'recta') {
+        for (const m of recta.munones) munones.push({ ...m, color: h.rutas.get(m.ruta).color, nombre: `› ${m.nombre}`, tipo: 'opcion', fila: 0 });
       }
-      for (const s of h.sueltas) {
-        if (s.ancla === null) continue;
-        for (const k of s.rutas) if (fila.has(k)) sumar(fila.get(k), { ...nuevoItem(s, k, fila.get(k), 'normal'), prioridad: PRIORIDAD.suelta, suelta: true, radio: met.nodo * 0.3 });
+      const pila = new Map();
+      for (const m of munones) {
+        const clave = `${m.fila}:${m.ev.id}`;
+        m.nivelPila = pila.get(clave) || 0;
+        pila.set(clave, m.nivelPila + 1);
+        filas[m.fila].extraAbajo = Math.max(filas[m.fila].extraAbajo, (m.nivelPila + 1) * met.filaRotulo + 4);
       }
-      return { h, fila, filas, tramosActual };
+      if (modo === 'normal') {
+        for (const ev of h.eventos) {
+          if (ev.ancla === null) continue;
+          if (ev.global) {
+            for (const [k, f] of fila) if (existe(h.rutas.get(k), ev.ancla)) sumar(f, nuevoItem(ev, k, f, 'global'));
+            continue;
+          }
+          for (const k of ev.rutas) if (fila.has(k)) sumar(fila.get(k), nuevoItem(ev, k, fila.get(k), formaDe(ev, h, k)));
+        }
+      } else if (modo === 'recta') {
+        for (const ev of recta.eventos) {
+          const k = recta.rutaEn(ev);
+          sumar(0, nuevoItem(ev, k, 0, ev.global ? 'global' : formaDe(ev, h, k)));
+        }
+      } else if (modo === 'plegada') {
+        for (const ev of h.eventos) {
+          if (ev.ancla === null) continue;
+          const forma = ev.global ? 'global' : ev.decision && ev.decision.length ? 'decision' : ev.union && ev.union.length ? 'union' : h.finales.includes(ev) ? 'final' : null;
+          if (forma) sumar(0, nuevoItem(ev, ev.rutas[0] || 'principal', 0, forma));
+        }
+      }
+      if (modo === 'normal' || modo === 'recta') {
+        for (const s of h.sueltas) {
+          if (s.ancla === null) continue;
+          for (const k of s.rutas) {
+            if (!fila.has(k) || (recta && !enRecorrido(recta.tramos, k, s.ancla))) continue;
+            sumar(fila.get(k), { ...nuevoItem(s, k, fila.get(k), 'normal'), prioridad: PRIORIDAD.suelta, suelta: true, radio: met.nodo * 0.3 });
+          }
+        }
+      }
+      // Sin vínculo con el eje: lo dice en vez de desaparecer (principio 7).
+      const sinVinculo = modo === 'aviso' ? (h.eventos.flatMap((e) => e.fechas).find((f) => f.motivo === 'sin-vinculo') || null) : null;
+      return { h, modo, fila, filas, tramosActual, recta, munones, ocu, sinVinculo };
     });
     // Pregunta 2, camino «como hoy»: lo de fuera del manuscrito cae en el carril de más arriba que exista ese día (o en
     // la Principal de la historia, que se alarga hasta ahí).
@@ -941,13 +1145,16 @@
     for (const b of bloques) {
       for (const fl of b.filas) {
         let usadas = 0;
+        // Un global lleva su ✦ en cada carril, pero su nombre va una vez, en la cabecera de la historia (3.7).
+        const conRotulo = fl.items.filter((it) => it.forma !== 'global');
+        for (const it of fl.items) if (it.forma === 'global') it.rotulo = null;
         if (nivel === 'estructura') {
-          const conNombre = fl.items.filter((it) => it.estructural || it.destacado);
+          const conNombre = conRotulo.filter((it) => it.estructural || it.destacado);
           usadas = colocarRotulos(conNombre, 1, met);
         } else if (nivel === 'titulos') {
-          usadas = colocarRotulos(fl.items, met.filasTitulos, met);
+          usadas = colocarRotulos(conRotulo, met.filasTitulos, met);
         } else if (nivel === 'tarjetas') {
-          usadas = colocarRotulos(fl.items, met.filasTarjetas, met, { recortar: false, ancho: () => met.tarjetaAncho });
+          usadas = colocarRotulos(conRotulo, met.filasTarjetas, met, { recortar: false, ancho: () => met.tarjetaAncho });
           for (const it of fl.items) if (it.rotulo) it.tarjeta = it.rotulo;
           // Lo que no cabe como tarjeta prueba con su rótulo en una fila de rótulos, debajo de las tarjetas.
         } else {
@@ -958,33 +1165,52 @@
         for (const it of fl.items) it.enRacimo = enRacimo.has(it.clave);
         fl.filasUsadas = usadas;
         const area = nivel === 'tarjetas' ? usadas * (met.tarjetaAlto + met.tarjetaGap) : usadas * met.filaRotulo;
-        fl.alto = met.carril + area + (area ? met.gapRotulo : 0);
+        fl.alto = met.carril + area + (area ? met.gapRotulo : 0) + fl.extraAbajo;
       }
     }
     // 5. Alto de las pistas de contexto y de cada historia; y de ahí la y de todo.
     const altoArriba = met.regla + (mostrar.minimapa === false ? 0 : met.minimapa);
-    const pistas = pistasPropias ? disponerPistas(ctxItems, anu, est, met, X, ix, historias) : [];
-    let y = altoArriba;
-    for (const p of pistas) {
-      p.y = y;
-      y += p.alto;
-    }
-    const altoPistas = y - altoArriba;
-    const yCarriles = y + (pistas.length ? 6 : 0);
+    const zona = pistasPropias ? disponerPistas(ctxItems, anu, est, met, X, ix, historias, est.ancho, absVentana) : { vigente: [], pistas: [], vacias: [], erasFondo: [] };
+    const pistas = zona.pistas;
+    // La zona: «Vigente» fija arriba y debajo las pistas, con un alto máximo (30 % del lienzo, o lo que arrastró la persona)
+    // y su propio desplazamiento si no caben (3.6).
+    const altoVigente = zona.vigente.length ? met.pistaFila + 4 : 0;
+    const altoVacias = zona.vacias.length ? met.pistaFila : 0;
+    let contenidoPistas = 0;
+    pistas.forEach((p, i) => {
+      p.idx = i;
+      p.yRel = contenidoPistas;
+      contenidoPistas += p.alto;
+    });
+    const yRelVacias = contenidoPistas;
+    contenidoPistas += altoVacias;
+    const tope = Math.max(altoVigente + met.pistaFila + 4, Math.min(est.altoZona || Math.round(est.alto * met.zonaMax), Math.round(est.alto * 0.6)));
+    const altoVis = Math.min(contenidoPistas, tope - altoVigente);
+    const panPistas = Math.max(0, Math.min(est.panPistas || 0, contenidoPistas - altoVis));
+    const altoPistas = altoVigente + altoVis;
+    // «Pistas abajo» (3.11): la zona va al pie del lienzo y los carriles empiezan bajo la regla.
+    const abajo = Boolean(est.pistasAbajo) && altoPistas > 0;
+    const yZona = abajo ? Math.max(altoArriba + 60, est.alto - altoPistas) : altoArriba;
+    const yPistas = yZona + altoVigente;
+    for (const p of pistas) p.y = yPistas + p.yRel - panPistas;
+    const yVacias = yPistas + yRelVacias - panPistas;
+    const y = yPistas + altoVis;
+    const yCarriles = abajo ? altoArriba : y + (altoPistas ? 6 : 0);
+    const yFinCarriles = abajo ? yZona - 6 : est.alto;
     let yc = 0;
     for (const b of bloques) {
       b.yCabecera = yc;
       yc += met.cabecera;
       for (const fl of b.filas) {
         fl.y = yc;
-        fl.yLinea = yc + fl.alto - met.carril / 2;
+        fl.yLinea = yc + fl.alto - met.carril / 2 - fl.extraAbajo;
         yc += fl.alto;
       }
       b.yFin = yc;
       yc += 10;
     }
     const altoCarriles = yc;
-    const panY = Math.max(0, Math.min(est.panY || 0, Math.max(0, altoCarriles - (est.alto - yCarriles) + 40)));
+    const panY = Math.max(0, Math.min(est.panY || 0, Math.max(0, altoCarriles - (yFinCarriles - yCarriles) + 40)));
     const Y = (yy) => yCarriles + yy - panY;
     // 6. Líneas de cada ruta, troncos y codos, esperas, globales y compartidas.
     const lineas = [];
@@ -993,17 +1219,44 @@
     const compartidas = [];
     const cabeceras = [];
     const contadores = [];
+    const munones = [];
+    const avisos = [];
+    const lineasDe = est.lineas || {};
+    const trazoDe = (r) => (lineasDe.rutas || {})[r.clave] || (lineasDe.niveles || {})[r.nivel] || 'solida';
     for (const b of bloques) {
       const { h, fila, filas } = b;
       const yDe = (k) => Y(filas[fila.get(k)].yLinea);
+      if (b.modo === 'recta') {
+        // Un tramo por ruta del camino, del color de cada una, entre el primer y el último evento del recorrido.
+        const xs = b.recta.eventos.flatMap((e) => [e.ancla, ...e.paradas]);
+        const a = Math.min(...xs);
+        const z = Math.max(...xs);
+        for (const t of b.recta.tramos) {
+          const a0 = Math.max(t.desde, a);
+          const a1 = Math.min(t.hasta, z);
+          if (a1 < a0) continue;
+          const r = h.rutas.get(t.ruta);
+          lineas.push({ ruta: r.clave, historia: h.nombre, color: r.color, nivel: 1, y: yDe(t.ruta), x0: X(a0), x1: X(a1), a0, a1, espera: false, actual: true, atenuada: false, propuesta: r.estado === 'proposal', sinEventos: false, trazo: trazoDe(r) });
+        }
+      } else if (b.modo === 'plegada') {
+        const xs = h.eventos.filter((e) => e.ancla !== null).flatMap((e) => [e.ancla, ...e.paradas]);
+        const a0 = Math.min(...xs);
+        const a1 = Math.max(...xs);
+        lineas.push({ ruta: 'principal', historia: h.nombre, color: h.rutas.get('principal').color, nivel: 1, y: Y(filas[0].yLinea), x0: X(a0), x1: X(a1), a0, a1, espera: false, actual: false, atenuada: false, resumen: true, trazo: 'solida' });
+      } else if (b.modo === 'aviso') {
+        const cal = b.sinVinculo ? CALS[b.sinVinculo.cal] : null;
+        avisos.push({ historia: h.nombre, y: Y(filas[0].yLinea), cal: cal ? cal.codigo : null, texto: cal ? `Sin vínculo con ${CALS[ix.eje].nombre}: sus fechas son de ${cal.nombre}.` : 'Nada de esta historia se puede ubicar en el eje.', accion: cal ? `Ver con su eje (${cal.nombre})` : null });
+      }
+      for (const m of b.munones) munones.push({ ...m, historia: h.nombre, x: X(m.ev.ancla), y: Y(filas[m.fila].yLinea) });
       for (const r of h.rutas.values()) {
+        if (b.modo !== 'normal') break;
         if (!fila.has(r.clave) || r.desde === null) continue;
         const yL = yDe(r.clave);
         const comparteFila = r.madre && fila.get(r.madre) === fila.get(r.clave);
         const tramosR = b.tramosActual.filter((t) => t.ruta === r.clave);
         const esActual = (a0, a1) => tramosR.some((t) => t.desde < a1 - 1e-6 && t.hasta > a0 + 1e-6) || (a0 === a1 && tramosR.length > 0);
         const atenuar = est.lasDemas === 'atenuar' && !tramosR.length;
-        const base = { ruta: r.clave, historia: h.nombre, color: r.color, nivel: r.nivel, y: yL, propuesta: r.estado === 'proposal', sinEventos: r.eventos.length === 0 };
+        const base = { ruta: r.clave, historia: h.nombre, color: r.color, nivel: r.nivel, y: yL, propuesta: r.estado === 'proposal', sinEventos: r.eventos.length === 0, trazo: trazoDe(r) };
         // Partes, en días: lo propio y la espera (tenue y punteada, o nada: pregunta 13). La que va dentro del recorrido de
         // la ruta actual se dibuja más gruesa (3.7, «Mostrar»).
         const partes = [];
@@ -1061,11 +1314,19 @@
     }
     // 7. Columna de nombres: cada pista, cada historia y cada fila con su camino (3.2).
     const nombres = [];
-    for (const p of pistas) nombres.push({ tipo: 'pista', id: p.id, texto: p.nombre, cuenta: p.cuenta, plegada: p.plegada, y: p.y, alto: p.alto, fijo: true });
+    for (const p of pistas) nombres.push({ tipo: 'pista', id: p.id, texto: p.nombre, cuenta: p.cuenta, plegada: p.plegada, y: p.y, alto: p.alto, idx: p.idx, fijo: true });
     for (const b of bloques) {
-      nombres.push({ tipo: 'historia', texto: b.h.nombre, y: Y(b.yCabecera), alto: met.cabecera });
+      nombres.push({ tipo: 'historia', texto: b.h.nombre, y: Y(b.yCabecera), alto: met.cabecera, plegada: b.modo === 'plegada', todas: est.historia === 'todas' });
+      if (b.modo === 'plegada' || b.modo === 'aviso') {
+        const fl = b.filas[0];
+        const nR = [...b.h.rutas.values()].filter((r) => r.clave !== 'principal' && r.desde !== null).length;
+        const texto = b.modo === 'plegada' ? `Plegada · ${nR} ${nR === 1 ? 'ruta' : 'rutas'} · ${b.h.finales.length} ${b.h.finales.length === 1 ? 'final' : 'finales'}` : 'Sin vínculo con el eje';
+        nombres.push({ tipo: 'ruta', historia: b.h.nombre, fila: 0, rutas: b.modo === 'plegada' ? ['principal'] : [], texto, completo: texto, color: 'var(--color-route-main)', colores: b.modo === 'plegada' ? ['var(--color-route-main)'] : [], sangria: 0, nivel: 1, sinEventos: false, propuesta: false, resumen: true, y: Y(fl.y), alto: fl.alto, yLinea: Y(fl.yLinea) });
+        continue;
+      }
       for (const fl of b.filas) {
         const rutas = fl.rutas.map((k) => b.h.rutas.get(k));
+        if (!rutas.length) continue;
         const camino = rutas.map((r) => r.nombre);
         const ultima = rutas.at(-1);
         const sinEventos = rutas.every((r) => r.eventos.length === 0);
@@ -1082,6 +1343,7 @@
           nivel: rutas[0].nivel,
           sinEventos,
           propuesta: rutas.some((r) => r.estado === 'proposal'),
+          recta: b.modo === 'recta',
           y: Y(fl.y),
           alto: fl.alto,
           yLinea: Y(fl.yLinea),
@@ -1099,11 +1361,25 @@
       absVentana,
       altoArriba,
       yCarriles,
+      yZona,
+      yFinCarriles,
+      abajo,
       altoPistas,
       altoCarriles,
       panY,
       pistas,
-      bloques: bloques.map((b) => ({ historia: b.h.nombre, filas: b.filas.map((f) => ({ i: f.i, y: Y(f.y), alto: f.alto, yLinea: Y(f.yLinea), rutas: f.rutas, filasUsadas: f.filasUsadas })) })),
+      vigente: zona.vigente,
+      vacias: zona.vacias,
+      erasFondo: zona.erasFondo,
+      altoVigente,
+      yPistas,
+      altoVis,
+      yVacias,
+      contenidoPistas,
+      panPistas,
+      bloques: bloques.map((b) => ({ historia: b.h.nombre, modo: b.modo, n: b.filas.length, fila: b.fila, forzadas: b.ocu.forzadas, filas: b.filas.map((f) => ({ i: f.i, y: Y(f.y), alto: f.alto, yLinea: Y(f.yLinea), rutas: f.rutas, filasUsadas: f.filasUsadas })) })),
+      munones,
+      avisos,
       items,
       racimos,
       lineas,
@@ -1120,25 +1396,39 @@
     };
   }
 
-  // Las pistas: eras (una fila por tipo), sucesos (cada madre con sus partes debajo), vidas (una por persona), otras
-  // fechas y el calendario (lo anual y las estaciones). Una pista plegada va en una sola fila.
-  function disponerPistas(ctxItems, anu, est, met, X, ix, historias) {
+  // Las pistas (3.6, rediseño de la 4d.4): una pista dibuja solo lo que empieza, termina o pasa dentro de la vista; lo que
+  // la cubre entera va a «Vigente» (una fila de etiquetas) y una pista sin nada a la vista no ocupa fila (`vacias`).
+  // Plegada = franja fina. Cada cosa va en la primera fila libre contando su nombre, así nada se pisa.
+  function disponerPistas(ctxItems, anu, est, met, X, ix, historias, W, absVentana) {
     const plegadas = est.plegadas || new Set();
     const cerradas = est.partesCerradas || new Set();
     const mostrar = est.mostrar || {};
+    const cal = CALS[ix.eje];
     const out = [];
-    const empacar = (els, w = (e) => (e.x1 !== null ? e.x1 - e.x0 : 0) + met.medir(e.nombre, 'chico') + 24) => {
-      const filas = [];
-      for (const e of els.sort((a, b) => a.x0 - b.x0)) {
-        let f = filas.findIndex((fin) => fin <= e.x0);
+    const vacias = [];
+    const vigente = [];
+    const dentro = (e) => (e.x1 === null ? e.x0 >= -4 && e.x0 <= W + 4 : e.x1 >= 0 && e.x0 <= W);
+    const cubre = (e) => e.x1 !== null && e.x0 <= 0 && e.x1 >= W;
+    const anchoNombre = (e) => met.medir(e.nombre, 'chico');
+    // El lugar que ocupa en su fila: la barra (recortada a la vista) o el nodo, y siempre su nombre.
+    const lugar = (e) => {
+      if (e.x1 === null) return [e.x0 - 6, e.x0 + 9 + anchoNombre(e) + 8];
+      const a = Math.max(e.x0, 0);
+      return [a, Math.max(Math.min(e.x1, W), a + anchoNombre(e) + 12)];
+    };
+    const empacar = (els) => {
+      const fin = [];
+      for (const e of els.sort((a, b) => lugar(a)[0] - lugar(b)[0])) {
+        const [a, b] = lugar(e);
+        let f = fin.findIndex((v) => v + 6 <= a);
         if (f < 0) {
-          filas.push(0);
-          f = filas.length - 1;
+          fin.push(-Infinity);
+          f = fin.length - 1;
         }
-        filas[f] = e.x0 + w(e);
+        fin[f] = b;
         e.fila = f;
       }
-      return Math.max(1, filas.length);
+      return Math.max(1, fin.length);
     };
     const el = (c, extra = {}) => ({
       id: c.id,
@@ -1155,31 +1445,44 @@
     const pista = (id, nombre, els, filas, extra = {}) => {
       const plegada = plegadas.has(id);
       if (plegada) for (const e of els) e.fila = 0;
-      out.push({ id, nombre, elementos: els, filas: plegada ? 1 : filas, alto: (plegada ? 1 : filas) * met.pistaFila + 4, plegada, cuenta: els.length, ...extra });
+      out.push({ id, nombre, elementos: els, filas: plegada ? 1 : filas, alto: plegada ? met.pistaFina : filas * met.pistaFila + 4, plegada, cuenta: els.length, ...extra });
     };
+    const ctxDe = (tipo) => ctxItems.filter((c) => c.tipo === tipo).map((c) => el(c));
+    const mitad = (absVentana[0] + absVentana[1]) / 2;
+    const edad = (c) => Math.max(0, Math.floor((mitad - c.desde) / cal.diasAnio));
+
+    let erasFondo = [];
     if (mostrar.eras !== false) {
-      const eras = ctxItems.filter((c) => c.tipo === 'era').map((c) => el(c));
-      if (eras.length) pista('eras', 'Eras', eras, 1);
+      const todas = ctxDe('era');
+      erasFondo = todas;
+      const vig = todas.filter(cubre);
+      const ver = todas.filter((e) => dentro(e) && !cubre(e));
+      for (const e of vig) vigente.push({ id: e.id, tipo: 'era', texto: e.nombre, c: e.c, sep: ' · ' });
+      if (ver.length) pista('eras', 'Eras', ver, 1);
+      else if (todas.length && !vig.length) vacias.push('Eras');
     }
     if (mostrar.sucesos !== false) {
+      const todos = ctxDe('suceso');
+      const vig = todos.filter(cubre).sort((a, b) => a.c.nivel - b.c.nivel || a.c.desde - b.c.desde);
+      const sucesos = todos.filter((e) => dentro(e) && !cubre(e)).map((e) => e.c);
+      for (const e of vig) vigente.push({ id: e.id, tipo: 'suceso', texto: e.nombre, c: e.c, sep: e.c.madre && vig.some((m) => m.c.ruta === e.c.madre) ? ' › ' : ' · ' });
       // Cada nivel de partes va en las filas de debajo de sus madres; las hermanas comparten fila si no se pisan.
-      const sucesos = ctxItems.filter((c) => c.tipo === 'suceso');
       const visibles = new Set(sucesos.map((s) => s.ruta));
       const els = [];
       let fila = 0;
-      const fin = (e) => (e.x1 !== null && e.x1 !== Infinity ? Math.max(e.x1, e.x0 + met.medir(e.nombre, 'chico') + 20) : e.x0 + met.medir(e.nombre, 'chico') + 24);
       const bajar = (lista, nivel) => {
         const finFilas = [];
         const puestas = [];
         for (const s of [...lista].sort((a, b) => a.desde - b.desde)) {
           const hijas = sucesos.filter((x) => x.madre === s.ruta);
           const e = el(s, { nivel, hijas: hijas.length, abierta: !cerradas.has(s.ruta), madre: s.madre });
-          let f = finFilas.findIndex((v) => v + 8 <= e.x0);
+          const [a, b] = lugar(e);
+          let f = finFilas.findIndex((v) => v + 8 <= a);
           if (f < 0) {
             finFilas.push(-Infinity);
             f = finFilas.length - 1;
           }
-          finFilas[f] = fin(e);
+          finFilas[f] = b;
           e.fila = fila + f;
           els.push(e);
           puestas.push([s, e, hijas]);
@@ -1193,22 +1496,50 @@
         0,
       );
       if (els.length) pista('sucesos', 'Sucesos', els, fila);
+      else if (todos.length && !vig.length) vacias.push('Sucesos');
     }
+    // Cumpleaños (pregunta 4): «a», marcas chicas sobre la vida; «b», como hoy, un elemento por año en el Calendario.
+    const conCumples = mostrar.cumpleanos === true;
+    const marcas = (est.preguntas || {})[4] !== 'b';
+    const anios = conCumples ? aniosConFechas(ix, historias) : [];
+    const vidas = ctxItems.filter((c) => c.tipo === 'vida').sort((a, b) => a.desde - b.desde);
     if (mostrar.vidas !== false) {
-      const vidas = ctxItems.filter((c) => c.tipo === 'vida').sort((a, b) => a.desde - b.desde);
-      const els = vidas.map((c, i) => el(c, { fila: i }));
-      if (els.length) pista('vidas', 'Vidas', els, els.length);
+      const todas = vidas.map((c) => el(c, { cumples: conCumples && marcas ? cumpleanos(c, anios, ix.eje).map((b) => ({ ...b, x: X(b.abs) })) : [] }));
+      // Una vida con un cumpleaños dentro de la vista se dibuja aunque la cubra entera: ahí van sus marcas.
+      const conMarcas = (e) => e.cumples.some((b) => b.x >= 0 && b.x <= W);
+      const vig = todas.filter((e) => cubre(e) && !conMarcas(e));
+      const ver = todas.filter((e) => dentro(e) && !vig.includes(e));
+      if (vig.length === 1) vigente.push({ id: vig[0].id, tipo: 'vida', texto: `${vig[0].nombre} (vida)`, c: vig[0].c, sep: ' · ', titulo: `${vig[0].nombre} · ${edad(vig[0].c)} años a la mitad de la vista` });
+      else if (vig.length) vigente.push({ id: 'vidas', tipo: 'vidas', texto: `${vig.length} vidas`, ids: vig.map((e) => e.id), sep: ' · ', titulo: vig.map((e) => `${e.nombre} · ${edad(e.c)} años`).join('\n') });
+      if (ver.length) pista('vidas', 'Vidas', ver, empacar(ver));
+      else if (todas.length && !vig.length) vacias.push('Vidas');
     }
     if (mostrar.otras !== false) {
-      const otras = ctxItems.filter((c) => c.tipo === 'otra').map((c) => el(c));
-      if (otras.length) pista('otras', 'Otras fechas', otras, empacar(otras));
+      const todas = ctxDe('otra');
+      const vig = todas.filter(cubre);
+      const ver = todas.filter((e) => dentro(e) && !cubre(e));
+      for (const e of vig) vigente.push({ id: e.id, tipo: 'otra', texto: e.nombre, c: e.c, sep: ' · ' });
+      if (ver.length) pista('otras', 'Otras fechas', ver, empacar(ver));
+      else if (todas.length && !vig.length) vacias.push('Otras fechas');
     }
     if (mostrar.calendario !== false) {
-      const els = anu.map((c) => el(c));
+      const todos = anu.map((c) => el(c));
+      if (conCumples && !marcas) {
+        for (const c of vidas) {
+          for (const b of cumpleanos(c, anios, ix.eje)) todos.push(el({ id: `cumple:${c.ruta}:${b.anio}`, tipo: 'cumple', nombre: `Cumpleaños de ${c.nombre} (${b.edad})`, desde: b.abs, hasta: null, clase: 'birthday', estado: '', ruta: c.ruta }));
+        }
+      }
+      const ver = todos.filter(dentro);
+      // Las estaciones tiñen la pista; la que cubre toda la vista va a «Vigente».
+      const ests = estaciones(absVentana[0], absVentana[1], ix.eje).map((e) => ({ nombre: e.nombre, color: e.color, x0: X(e.desde), x1: X(e.hasta) }));
+      const estVig = ests.filter((e) => e.x0 <= 0 && e.x1 >= W);
+      const estVer = ests.filter((e) => !estVig.includes(e) && e.x1 > 0 && e.x0 < W);
+      for (const e of estVig) vigente.push({ id: `estacion:${e.nombre}`, tipo: 'estacion', texto: e.nombre.toLowerCase(), sep: ' · ', color: e.color });
       const a = historias.length ? ix.eje : 'principal';
-      pista('calendario', 'Calendario', els, 1, { calendario: a });
+      if (ver.length || estVer.length) pista('calendario', 'Calendario', ver, conCumples && !marcas ? empacar(ver) : 1, { calendario: a, estaciones: estVer, cuenta: ver.length + estVer.length });
+      else if (!estVig.length) vacias.push('Calendario');
     }
-    return out;
+    return { vigente, pistas: out, vacias, erasFondo };
   }
 
   // ── Regla de dos pisos (3.5) ────────────────────────────────────────────────────────────────────────────────────
@@ -1480,8 +1811,10 @@
     const { fila, min, max } = filasAbanico(h, est.ocultas || new Set());
     const cols = columnasFlujo(h, { porFecha, ocultas: est.ocultas || new Set() });
     const anchoCol = est.anchoCol;
-    const nivel = est.detalle && est.detalle !== 'auto' ? est.detalle : anchoCol >= met.tarjetaAncho + 18 ? 'tarjetas' : anchoCol >= 84 ? 'titulos' : anchoCol >= 26 ? 'estructura' : 'panorama';
-    const altoFila = { panorama: 18, estructura: 30, titulos: 66, tarjetas: met.tarjetaAlto + 28 }[nivel];
+    const nivel0 = est.detalle && est.detalle !== 'auto' ? est.detalle : anchoCol >= met.tarjetaAncho + 18 ? 'tarjetas' : anchoCol >= 84 ? 'titulos' : anchoCol >= 26 ? 'estructura' : 'panorama';
+    const nivel = est.detalleMax && NIVELES.indexOf(nivel0) > NIVELES.indexOf(est.detalleMax) ? est.detalleMax : nivel0;
+    // En Títulos, la fila deja lugar arriba para el nombre del capítulo (una pestaña sobre su grupo).
+    const altoFila = { panorama: 18, estructura: 30, titulos: 84, tarjetas: met.tarjetaAlto + 28 }[nivel];
     const cabecera = 64;
     const yRegla = met.regla;
     const margenIzq = 40;
@@ -1655,6 +1988,94 @@
     };
   }
 
+  // ── Diseños (BRIEF-TIMELINE 3.11, 4.3): lo que lleva un diseño, los de fábrica y cómo se leen los de hoy ──────────
+  // Un diseño es la vista, la orientación, el detalle máximo y el estilo. Las claves son las del archivo (4.3, en inglés).
+
+  const CAMPOS_TARJETA = ['image', 'date', 'place', 'present', 'firstLine', 'file', 'number'];
+  const NODOS = ['dot', 'circle', 'numbered', 'diamond'];
+  const COLOR_SEGUN = ['route', 'character', 'folder', 'one'];
+  const CLAVES_DISENO = ['view', 'mode', 'detail', 'node', 'card', 'colorBy', 'tracks', 'eraBackground', 'connector', 'density'];
+  const DISENO_BASE = { view: 'chrono', mode: 'horizontal', detail: 'cards', node: 'circle', card: ['image', 'date', 'place', 'present'], colorBy: 'route', tracks: 'top', eraBackground: true, connector: 'solid', density: 'comfortable' };
+  // Los de fábrica (🔧, nombres provisorios; pregunta 5). `soloEras` y `lasDemas` son de la fábrica, no del archivo.
+  const DISENOS_FABRICA = {
+    metro: { id: 'metro', nombre: 'Metro', ...DISENO_BASE },
+    flow: { id: 'flow', nombre: 'Flujo', ...DISENO_BASE, view: 'flow' },
+    infographic: { id: 'infographic', nombre: 'Infografía', ...DISENO_BASE, view: 'flow', mode: 'vertical', node: 'numbered', card: ['image', 'date', 'place', 'present', 'firstLine', 'number'], lasDemas: 'hide' },
+    compact: { id: 'compact', nombre: 'Compacta', ...DISENO_BASE, detail: 'titles', node: 'dot', card: ['date'], density: 'compact', soloEras: true },
+  };
+
+  // Un diseño con todos sus campos (lo que falta, de Metro).
+  function disenoNormal(d = {}) {
+    const out = { ...DISENO_BASE, card: [...DISENO_BASE.card] };
+    for (const k of CLAVES_DISENO) if (d[k] !== undefined) out[k] = Array.isArray(d[k]) ? [...d[k]] : d[k];
+    out.card = CAMPOS_TARJETA.filter((c) => out.card.includes(c));
+    return out;
+  }
+
+  // Lo que se lee de un diseño tal como está en disco. Con `view` es de los nuevos; si no, es de hoy (Bandas, Clásica, Compacta,
+  // Infografía y los propios con `layout`, `spacing`, `card`…): se lee aproximado y en disco queda como está (regla 6).
+  function disenoDeHoy(raw) {
+    const r = raw || {};
+    if (r.view) return { diseno: disenoNormal(r), hoy: false, nota: '' };
+    const d = disenoNormal({});
+    const notas = [];
+    const sufijo = (x) => String(x || '').toLowerCase();
+    const layout = sufijo(r.layout);
+    if (layout === 'bands') {
+      d.tracks = 'bottom';
+      notas.push('Bandas se lee como Metro con las pistas abajo');
+    } else if (layout === 'classic') {
+      d.card = [...d.card, 'file'];
+      notas.push('Clásica se lee como Metro con «archivo» encendido en la tarjeta');
+    } else if (layout === 'compact') {
+      Object.assign(d, DISENOS_FABRICA.compact, { id: undefined, nombre: undefined, soloEras: undefined });
+      notas.push('Compacta se lee como la Compacta nueva');
+    } else if (layout === 'infographic') {
+      Object.assign(d, DISENOS_FABRICA.infographic, { id: undefined, nombre: undefined, lasDemas: undefined });
+      notas.push('Infografía se lee como la Infografía nueva');
+    }
+    if (sufijo(r.spacing) === 'uniform') {
+      d.view = 'flow';
+      notas.push('spacing: uniform es el Flujo');
+    }
+    if (sufijo(r.card) === 'double-chip' && !d.card.includes('file')) {
+      d.card = [...d.card, 'file'];
+      notas.push('el chip doble es «archivo» encendido');
+    }
+    d.card = CAMPOS_TARJETA.filter((c) => d.card.includes(c));
+    return { diseno: disenoNormal(d), hoy: true, nota: notas.join('; ') };
+  }
+
+  // Cómo queda un diseño en `settings.json › timeline › designs` (orden de claves estable). Lo de hoy que el diseño ya traía
+  // se conserva primero y sin tocar (nunca se borra un campo desconocido); los campos nuevos se escriben al lado.
+  function disenoAArchivo(d, rawPrevio = null) {
+    const out = {};
+    if (rawPrevio) for (const k of Object.keys(rawPrevio)) if (!CLAVES_DISENO.includes(k)) out[k] = rawPrevio[k];
+    for (const k of CLAVES_DISENO) out[k] = d[k];
+    return out;
+  }
+
+  const hashTexto = (t) => [...String(t)].reduce((s, c) => (s * 31 + c.charCodeAt(0)) >>> 0, 7);
+  // «Color según» (3.11, 🔧 aprobado: ruta, personaje, carpeta o uno solo; tipo de evento y clase no, los datos no los traen):
+  // devuelve el número de color de fábrica (1 a 8), o null si el nodo lleva el color de su ruta.
+  function colorSegun(ev, modo) {
+    if (modo === 'route' || !modo) return null;
+    if (modo === 'one') return 0;
+    if (modo === 'character') return ev.presentes && ev.presentes.length ? (hashTexto(ev.presentes[0]) % 8) + 1 : 0;
+    if (modo === 'folder') {
+      const partes = String(ev.archivo || '').replace(/^Manuscrito\//, '').split('/');
+      return (hashTexto(partes.length > 1 ? partes[partes.length - 2] : partes[0]) % 8) + 1;
+    }
+    return null;
+  }
+
+  // La numeración de los nodos numerados: el orden cronológico de lo que se ve (✅ P(b)); la misma escena, el mismo número.
+  function numerar(items) {
+    const orden = [];
+    for (const it of [...items].filter((x) => x.abs !== null && x.abs !== undefined).sort((a, b) => a.abs - b.abs)) if (!orden.includes(it.ev.id)) orden.push(it.ev.id);
+    return new Map(orden.map((id, i) => [id, i + 1]));
+  }
+
   window.TL = {
     proyectoConSumas,
     calendario,
@@ -1675,7 +2096,17 @@
     existe,
     contexto,
     anuales,
+    aniosConFechas,
     estaciones,
+    cumpleanos,
+    ocultasDe,
+    ordenarFilas,
+    moverFila,
+    lineaRecta,
+    apareceEn,
+    resaltar,
+    fichasQueAparecen,
+    sinUbicarDe,
     tramos,
     mapeo,
     filasCrono,
@@ -1689,6 +2120,17 @@
     regla,
     NIVELES,
     MET,
+    CAMPOS_TARJETA,
+    NODOS,
+    COLOR_SEGUN,
+    CLAVES_DISENO,
+    DISENO_BASE,
+    DISENOS_FABRICA,
+    disenoNormal,
+    disenoDeHoy,
+    disenoAArchivo,
+    colorSegun,
+    numerar,
   };
 
   // ── La pantalla (TL_VISTA) ───────────────────────────────────────────────────────────────────────────────────────
@@ -1703,6 +2145,7 @@
       1: { texto: 'Pregunta 1: ¿el Flujo sigue el orden de lectura (capítulos como grupos, con escenas sin fecha) o el de las fechas, como el espaciado uniforme de hoy?', a: 'Lectura', b: 'Fechas' },
       2: { texto: 'Pregunta 2: ¿lo de fuera del manuscrito va en pistas propias o en los carriles, como hoy?', a: 'Pistas', b: 'En carriles' },
       3: { texto: 'Pregunta 3: en la Cronológica, ¿la Principal arriba (con la primera opción en la fila de su madre) o al medio, como hoy?', a: 'Arriba', b: 'Al medio' },
+      4: { texto: 'Pregunta 4: ¿cumpleaños apagados y como marcas en la vida, o un elemento por año, como hoy?', a: 'Marcas', b: 'Por año' },
       9: { texto: 'Pregunta 9: en la caja de decisión del Flujo, ¿basta el nombre de la ruta o se suma un texto de la opción a la ficha de ruta?', a: 'Nombre', b: 'Con texto' },
       13: { texto: 'Pregunta 13: ¿el tramo en espera de una madre se dibuja tenue y punteado, o no se dibuja?', a: 'Tenue', b: 'No se dibuja' },
     };
@@ -1729,7 +2172,24 @@
         detalle: 'auto',
         crono: { pxPorDia: null, centro: null, panY: 0, encuadre: null },
         flujo: { anchoCol: null, panX: 0, panY: 0 },
-        preguntas: { 1: 'a', 2: 'a', 3: 'a', 9: 'a', 13: 'a' },
+        // Orientación de cada vista (3.3 Vertical): 'h' o 'v'; en vertical, lo que se desplaza a los lados (los carriles).
+        orientacion: 'h',
+        vert: { panX: 0 },
+        // Diseños (3.11): el elegido ('metro', 'flow', 'infographic', 'compact' o 'own:<nombre>'), los propios tal como están
+        // en disco (`raw`: uno es de hoy, «Bandas»), la ventana «Duplicar y ajustar…» abierta, el que se renombra y la columna plegada.
+        diseno: 'metro',
+        propios: [
+          { nombre: 'Bandas', raw: { layout: 'bands', spacing: 'proportional', card: 'single' } },
+          { nombre: 'Mapa de la guerra', raw: { view: 'chrono', mode: 'horizontal', detail: 'titles', node: 'circle', card: ['date', 'place'], colorBy: 'character', tracks: 'bottom', eraBackground: false, connector: 'dotted', density: 'compact' } },
+        ],
+        edicion: null,
+        renombrando: null,
+        herrPlegada: false,
+        railMenu: null,
+        // La zona de pistas (3.6): su alto máximo si la persona lo arrastró (null = 30 % del lienzo) y su desplazamiento.
+        altoZona: null,
+        panPistas: 0,
+        preguntas: { 1: 'a', 2: 'a', 3: 'a', 4: 'a', 9: 'a', 13: 'a' },
         relevantes: [],
         mostrar: { eras: true, sucesos: true, vidas: true, otras: true, calendario: true, cumpleanos: false, descartadas: false, conectores: true, ordenEscritura: false, tiempoMuerto: true, minimapa: true, todasLasVidas: false },
         plegadas: new Set(['eras', 'calendario']),
@@ -1737,7 +2197,22 @@
         rutaActual: 'principal',
         lasDemas: 'mostrar',
         ocultas: new Set(),
+        // 4d.3: niveles ocultos, orden a mano por historia, línea por nivel y por ruta, historias plegadas («Todas»).
+        nivelesOcultos: [],
+        orden: {},
+        lineas: { niveles: {}, rutas: {} },
+        historiasPlegadas: new Set(),
         destacados: [],
+        // Resaltar (3.12): los nombres de las fichas elegidas.
+        resaltar: [],
+        // El clic derecho (3.10), la ventana de Dividir o Unir y lo último que se escribió («Ver archivo»).
+        menu: null,
+        dialogo: null,
+        escrito: null,
+        // Alternativa «Sin vínculo» (BRIEF-TIMELINE 5.6): Calendario2 sin vínculo con Calendario1.
+        sinVinculo: false,
+        // Botones de la barra de la maqueta para esta pantalla: [{ texto, act, valor, activo }].
+        atajos: [],
         hover: null,
         foco: null,
         previa: null,
@@ -1748,12 +2223,46 @@
     }
     let tl = estadoBase();
 
+    // ── El estilo de un diseño (3.11): lo que el dibujo lee del diseño elegido, o del que se está ajustando (vista previa en vivo) ──
+    const DETALLE_MAX = { cards: null, titles: 'titulos', structure: 'estructura', overview: 'panorama' };
+    let numerosActuales = new Map();
+    function disenoPorId(id) {
+      if (DISENOS_FABRICA[id]) return { ...DISENOS_FABRICA[id], card: [...DISENOS_FABRICA[id].card] };
+      const p = id && id.startsWith('own:') ? tl.propios.find((x) => `own:${x.nombre}` === id) : null;
+      return p ? { ...disenoDeHoy(p.raw).diseno, nombre: p.nombre } : { ...DISENOS_FABRICA.metro };
+    }
+    const estilo = () => (tl.edicion ? tl.edicion.d : disenoPorId(tl.diseno));
+    // «Compacta» muestra solo la pista de eras (fábrica).
+    const mostrarEfectivo = () => (estilo().soloEras ? { ...tl.mostrar, sucesos: false, vidas: false, otras: false, calendario: false } : tl.mostrar);
+    const conectorVisible = () => tl.mostrar.conectores && estilo().connector !== 'none';
+    const claseConector = () => (estilo().connector === 'dotted' ? ' punteado' : '');
+    // El color de un nodo normal sale de «Color según»; los demás (decisión, unión, final, global) llevan el suyo.
+    function colorDeNodo(it, color) {
+      if (it.forma !== 'normal' || it.suelta || !it.ev) return color;
+      const n = colorSegun(it.ev, estilo().colorBy);
+      return n === null ? color : n === 0 ? 'var(--color-route-main)' : `var(--color-route-${n})`;
+    }
+    // La forma del nodo normal: punto, círculo, círculo numerado o rombo.
+    function nodoDeEstilo(it, s) {
+      const e = estilo().node;
+      if (it.forma !== 'normal' || it.suelta || e === 'circle') return { forma: it.forma, s, num: null };
+      if (e === 'dot') return { forma: it.forma, s: s * 0.6, num: null };
+      if (e === 'diamond') return { forma: 'contexto', s: s * 1.05, num: null };
+      return { forma: it.forma, s: Math.max(s, 8.5), num: numerosActuales.get(it.ev.id) || null };
+    }
+    const textoNodo = (nd, x, y) => (nd.num ? `<text class="lt-num-nodo${nd.num > 99 ? ' chico' : ''}" x="${n2(x)}" y="${n2(y + 3)}" text-anchor="middle">${nd.num}</text>` : '');
+    // La numeración de lo que se ve (✅ P(b)): se calcula al dibujar, con lo que trae el modelo.
+    function calcularNumeros(items) {
+      const e = estilo();
+      numerosActuales = e.node === 'numbered' || e.card.includes('number') ? numerar(items.filter((i) => i.ev && i.forma !== 'contexto' && i.forma !== 'capitulo' && !i.suelta).map((i) => ({ ev: i.ev, abs: i.ev.ancla !== undefined ? i.ev.ancla : i.abs }))) : new Map();
+    }
+
     // Lo que cada pantalla de la parte 1 (BRIEF-TIMELINE 6.2) trae preparado.
     const PREPARAR = {
       'tl-metro': () => {
         tl.relevantes = [2, 3, 13];
         tl.crono.encuadre = [abs('1.3.530'), abs('23.3.530')];
-        tl.nota = 'Arrastra para moverte y usa la rueda para acercar o alejar. Pasa el mouse por un evento, por el nombre de una ruta o por una vida.';
+        tl.nota = 'Arrastra para moverte y usa la rueda para acercar o alejar. Arriba, «Vigente» resume lo que cubre toda la vista (clic en una etiqueta abre su ficha; en «3 vidas», el mouse las lista) y bajo él solo va lo que empieza, termina o pasa dentro de la vista. Pasa el mouse por un evento, por el nombre de una ruta o por una vida.';
       },
       'tl-niveles': () => {
         tl.relevantes = [2];
@@ -1762,6 +2271,8 @@
       },
       'tl-flujo': () => {
         tl.vista = 'flujo';
+        // Abre en Títulos (la historia entera cabe solo en Estructura: «Todo» la encuadra).
+        tl.flujo.anchoCol = 110;
         tl.relevantes = [1, 9, 13];
         tl.nota = 'El orden del libro: capítulos como grupos, cada decisión con sus opciones, los finales a la derecha. La rueda cambia el ancho de las columnas y, con él, el detalle.';
       },
@@ -1770,7 +2281,8 @@
         tl.mostrar.vidas = false;
         tl.mostrar.otras = false;
         tl.mostrar.eras = false;
-        tl.crono.encuadre = [abs('10.5.512'), abs('24.3.530')];
+        tl.mostrar.sucesos = false;
+        tl.crono.encuadre = [abs('28.5.512'), abs('24.3.530')];
         tl.medidor = { a: abs('6.3.530 18:00'), b: abs('19.3.530') };
         tl.nota = 'Arrastra sobre la regla (o Mayús + arrastrar en el lienzo) para medir; Esc lo quita. Clic en un evento y Mayús + clic en otro miden entre los dos. Prueba los presets de Zoom: Semana cae en lo más cercano, no en el vacío.';
       },
@@ -1781,6 +2293,111 @@
         tl.foco = 'ev-0309';
         tl.nota = 'Teclado (clic en el lienzo primero): ← → recorren la ruta actual, ↑ ↓ cambian de carril, Enter abre la vista previa, F encuadra todo y + − acercan. Pasa el mouse por la vida de Personaje9 o por Batalla1.';
       },
+      // ── Parte 2 (4d.3) ──
+      'tl-rutas': () => {
+        tl.crono.encuadre = [abs('1.3.530'), abs('23.3.530')];
+        tl.rutaActual = 'huida';
+        tl.lasDemas = 'ocultar';
+        tl.ocultas = new Set(['ruta neutral']);
+        tl.lineas.niveles = { 3: 'discontinua' };
+        tl.nota = 'Las demás: Ocultar deja el recorrido de Huida en una línea recta; un clic en un muñón («› Asedio») cambia de camino. En Mostrar se ve la Neutral oculta (su muñón «(oculta)» la vuelve a mostrar), la línea discontinua del nivel 3 y el orden: arrastra un nombre de la columna o usa ↑ ↓ en Rutas.';
+      },
+      'tl-contexto': () => {
+        tl.relevantes = [4];
+        tl.crono.encuadre = [abs('20.2.530'), abs('23.3.530')];
+        tl.plegadas = new Set();
+        tl.mostrar.cumpleanos = true;
+        tl.mostrar.todasLasVidas = true;
+        tl.nota = 'Las pistas abiertas: una sin nada a la vista no ocupa fila (queda en «Nada a la vista»), y si la zona pasa del 30 % del lienzo la rueda sobre ella la desplaza y su borde de abajo se arrastra. Estados: Batalla2 es una propuesta (contorno punteado), Mar abierto un borrador (atenuado), la Gran Helada está por confirmar («?») y Duelo1 está descartada (enciende «Descartadas» en Mostrar). ▸ en Guerra1 pliega sus partes. Los cumpleaños, con la pregunta 4.';
+      },
+      'tl-globales': () => {
+        tl.crono.encuadre = [abs('5.3.530'), abs('21.3.530')];
+        tl.detalle = 'titulos';
+        tl.nota = 'El Eclipse cruza solo los carriles que existen ese día, con su nombre una vez en la cabecera; El mercado une con un trazo punteado solo a Rebelde e Imperial. Con los botones de la barra: el Flujo, y Obra1 con la Tormenta y la Ruta B «sin eventos».';
+      },
+      'tl-todas': () => {
+        tl.historia = 'todas';
+        tl.crono.encuadre = 'todo';
+        tl.mostrar.vidas = false;
+        tl.mostrar.otras = false;
+        tl.nota = 'Las tres historias, cada una en su bloque, en el orden de los selectores. Obra2 es de Calendario2 y entra por su vínculo «uno tras otro». ▾ en el nombre de una historia la pliega a un carril resumen con sus ◆ ▼ ■. «Eje» está en Vista.';
+      },
+      'tl-sin-ubicar': () => {
+        tl.historia = 'todas';
+        tl.sinVinculo = true;
+        tl.crono.encuadre = 'todo';
+        tl.mostrar.vidas = false;
+        tl.mostrar.otras = false;
+        tl.nota = 'Alternativa «Sin vínculo»: Calendario2 no está vinculado con Calendario1. El bloque de Obra2 no desaparece: lo dice. Sus eventos están en Herramientas › Rutas › «Sin ubicar», con su motivo y su acción.';
+      },
+      'tl-menu': () => {
+        tl.crono.encuadre = [abs('1.3.530'), abs('13.3.530')];
+        tl.detalle = 'titulos';
+        tl.menu = { tipo: 'evento', id: 'ev-0305', auto: true };
+        tl.nota = 'Clic derecho en un evento, en el nombre de una ruta, en una pista o en el lienzo vacío. Lo que escribe (Dividir, Unir, Suceso global, Destacar, Línea, Color) muestra en «Ver archivo» qué escribe y dónde.';
+      },
+      'tl-resaltar': () => {
+        tl.crono.encuadre = [abs('1.3.530'), abs('23.3.530')];
+        tl.resaltar = ['Personaje2'];
+        tl.nota = 'Resaltar (Herramientas): los eventos donde aparece Personaje2 (presente, lugar o enlazada en el texto) y los demás atenuados. «Abrir ficha» de un evento lleva a su ficha; el bloque «Recorrido» de una ficha trae de vuelta aquí, con ella resaltada.';
+      },
+    };
+
+    PREPARAR['tl-disenos'] = () => {
+      tl.relevantes = [];
+      tl.crono.encuadre = [abs('1.3.530'), abs('23.3.530')];
+      tl.detalle = 'titulos';
+      tl.nota = 'Herramientas › Diseño: una miniatura de cada diseño dibujada con los datos de este proyecto (los de fábrica no se editan) y debajo los propios; «Bandas» es uno de hoy, leído como Metro con las pistas abajo. «Duplicar y ajustar…» abre su ventana y el lienzo es la vista previa en vivo. Con los botones de la barra: elegir un diseño y abrir la ventana. Renombrar, borrar, guardar como preset y exportar muestran «Ver archivo».';
+    };
+    PREPARAR['tl-archivo'] = () => {
+      tl.relevantes = [];
+      tl.crono.encuadre = [abs('1.3.530'), abs('23.3.530')];
+      tl.detalle = 'titulos';
+      aplicarDiseno('own:Mapa de la guerra');
+      tl.detalle = 'titulos';
+      tl.nota = '«Ver archivo» abierto: settings.json › timeline con un diseño propio («Mapa de la guerra») y otro de hoy («Bandas»), el preset de un diseño, cómo se lee el de hoy (y cómo quedaría al editarlo) y ui.json › timeline con las claves nuevas. Cambia algo en Herramientas › Diseño y vuelve: el archivo se actualiza.';
+    };
+    PREPARAR['tl-herramientas'] = () => {
+      tl.relevantes = [];
+      tl.crono.encuadre = [abs('1.3.530'), abs('23.3.530')];
+      tl.detalle = 'titulos';
+      tl.resaltar = ['Personaje2'];
+      tl.nota = 'El panel de Herramientas completo en su orden nuevo: Vista, Mostrar, Resaltar, Rutas y Diseño (baja por el panel). Con el botón de la barra se pliega a una columna con lo más usado: Ir a la última fecha, Todo, Vista y Detalle; Vista y Detalle abren su lista al lado.';
+    };
+    PREPARAR['tl-vertical'] = () => {
+      tl.orientacion = 'v';
+      tl.relevantes = [1, 2, 3, 9];
+      tl.crono.encuadre = [abs('1.3.530'), abs('23.3.530')];
+      tl.detalle = 'titulos';
+      tl.nota = 'La orientación de cada vista (no una vista aparte): el tiempo baja, los carriles son columnas con sus nombres fijos arriba, las pistas van a la izquierda y la regla (con el minimapa) a la derecha. Los títulos van a la derecha del nodo y casi no chocan. Arrastra para moverte (de lado, entre carriles), la rueda acerca y aleja. Con los botones de la barra: el Flujo y la Infografía (el Flujo con «las demás: ocultar»).';
+    };
+
+    // Los botones de la barra de la maqueta en cada pantalla de la parte 2 (además de las preguntas).
+    const ATAJOS = {
+      'tl-disenos': () => [
+        ...[...Object.values(DISENOS_FABRICA).map((f) => [f.id, f.nombre]), ...tl.propios.map((x) => [`own:${x.nombre}`, x.nombre])].map(([id, t]) => ({ texto: t, que: 'diseno', valor: id, activo: tl.diseno === id && !tl.edicion })),
+        { texto: 'Duplicar y ajustar…', que: 'duplicar', valor: '', activo: Boolean(tl.edicion) },
+      ],
+      'tl-herramientas': () => [{ texto: tl.herrPlegada ? 'Abrir Herramientas' : 'Plegar Herramientas', que: 'herr', valor: '', activo: tl.herrPlegada }],
+      'tl-vertical': () => [
+        { texto: 'Cronológica', que: 'vv', valor: 'crono', activo: tl.vista === 'crono' },
+        { texto: 'Flujo', que: 'vv', valor: 'flujo', activo: tl.vista === 'flujo' && !esInfografia() },
+        { texto: 'Infografía', que: 'vv', valor: 'info', activo: esInfografia() },
+        { texto: 'Horizontal', que: 'vv', valor: 'h', activo: !esVertical() },
+      ],
+      'tl-rutas': () => ['mostrar', 'atenuar', 'ocultar'].map((v) => ({ texto: `Las demás: ${{ mostrar: 'Mostrar', atenuar: 'Atenuar', ocultar: 'Ocultar' }[v]}`, que: 'demas', valor: v, activo: tl.lasDemas === v })),
+      'tl-globales': () => [
+        { texto: 'Cronológica', que: 'vista', valor: 'crono', activo: tl.vista === 'crono' },
+        { texto: 'Flujo', que: 'vista', valor: 'flujo', activo: tl.vista === 'flujo' },
+        { texto: 'Obra3', que: 'historia', valor: 'Obra3', activo: tl.historia === 'Obra3' },
+        { texto: 'Obra1', que: 'historia', valor: 'Obra1', activo: tl.historia === 'Obra1' },
+      ],
+      'tl-todas': () => C.calendarios.map((c) => ({ texto: `Eje: ${c.name}`, que: 'eje', valor: c.code, activo: tl.eje === c.code })),
+      'tl-sin-ubicar': () => [
+        { texto: 'Sin vínculo', que: 'vinculo', valor: 'sin', activo: tl.sinVinculo },
+        { texto: 'Con vínculo', que: 'vinculo', valor: 'con', activo: !tl.sinVinculo },
+        ...C.calendarios.map((c) => ({ texto: `Eje: ${c.name}`, que: 'eje', valor: c.code, activo: tl.eje === c.code })),
+      ],
     };
 
     let ix = null;
@@ -1789,18 +2406,22 @@
     let ultimo = null;
     let nivelAnterior = null;
     let met = null;
+    let fuentesPedidas = false;
     let cuadro = null;
 
     function indiceActual() {
       const p = api.proyecto();
-      if (ixDe !== p || !ix || ix.eje !== tl.eje) {
-        ix = indice(p, { eje: tl.eje });
+      if (ixDe !== p || !ix || ix.eje !== tl.eje || Boolean(ix.ctx.sinVinculo) !== tl.sinVinculo) {
+        ix = indice(p, { eje: tl.eje, sinVinculo: tl.sinVinculo });
         ctxTodo = contexto(p, ix);
         ixDe = p;
       }
       return ix;
     }
-    const historiaActual = () => indiceActual().historias.find((h) => h.nombre === tl.historia) || indiceActual().historias[0];
+    // Con «Todas», la historia «actual» (para la ruta actual, ← → y la última fecha) es la primera que se ubica en el eje.
+    const historiaActual = () => indiceActual().historias.find((h) => h.nombre === tl.historia) || indiceActual().historias.find((h) => h.eventos.some((e) => e.ancla !== null)) || indiceActual().historias[0];
+    const histDe = (nombre) => indiceActual().historias.find((h) => h.nombre === nombre) || historiaActual();
+    const historiasQueSeVen = () => (tl.historia === 'todas' ? indiceActual().historias.filter((h) => h.eventos.some((e) => e.ancla !== null || e.fechas.length)) : [historiaActual()]);
 
     // Las medidas salen de los tokens `--size-lt-*` (codice.css), como la app lee los `--size-tl-*`.
     function leerMedidas() {
@@ -1816,6 +2437,14 @@
         chico: `400 ${px('--size-lt-text-small', 11)}px ${familia}`,
         fuerte: `600 ${px('--size-lt-text-label', 12)}px ${familia}`,
       };
+      // El lienzo mide con la fuente de reserva si Inter no se pidió todavía: se pide y, al llegar, se mide de nuevo.
+      if (document.fonts && !fuentesPedidas) {
+        fuentesPedidas = true;
+        Promise.all(Object.values(fuentes).map((f) => document.fonts.load(f))).then(() => {
+          met = null;
+          if (document.getElementById('lt-lienzo')) dibujar();
+        });
+      }
       const cache = new Map();
       const medir = (t, estilo = 'titulo') => {
         const k = `${estilo}|${t}`;
@@ -1825,15 +2454,17 @@
         }
         return cache.get(k);
       };
+      // Densidad compacta (3.11): carriles y filas más bajos.
+      const k = estilo().density === 'compact' ? px('--ratio-lt-compact', 0.76) : 1;
       return {
         ...MET,
-        nodo: px('--size-lt-node', 10),
+        nodo: Math.round(px('--size-lt-node', 10) * (k < 1 ? 0.85 : 1)),
         nodoEstructura: px('--size-lt-node-structure', 14),
         separacion: px('--size-lt-separation', 13),
-        filaRotulo: px('--size-lt-label-row', 17),
+        filaRotulo: Math.round(px('--size-lt-label-row', 17) * (k < 1 ? 0.9 : 1)),
         gapRotulo: px('--size-lt-label-gap', 5),
-        carril: px('--size-lt-lane', 26),
-        cabecera: px('--size-lt-story-head', 26),
+        carril: Math.round(px('--size-lt-lane', 26) * k),
+        cabecera: Math.round(px('--size-lt-story-head', 26) * k),
         racimoDist: px('--size-lt-cluster', 16),
         minRotulo: px('--size-lt-label-min', 46),
         tarjetaAncho: px('--size-lt-card-w', 188),
@@ -1842,9 +2473,14 @@
         anchoCorte: px('--size-lt-cut', 44),
         lodRatio: px('--ratio-lt-lod', 0.6),
         pistaFila: px('--size-lt-track-row', 18),
+        pistaFina: px('--size-lt-track-thin', 14),
+        zonaMax: px('--ratio-lt-zone-max', 0.3),
+        anchoNombres: px('--width-lt-names', 168),
         regla: px('--size-lt-ruler', 46),
         minimapa: px('--size-lt-minimap', 20),
         codo: px('--size-lt-elbow', 8),
+        colCabecera: px('--size-lt-colhead', 34),
+        colAncho: px('--size-lt-col', 160),
         medir,
       };
     }
@@ -1865,14 +2501,22 @@
         ancho: W,
         alto: H,
         panY: tl.crono.panY,
+        altoZona: tl.altoZona,
+        pistasAbajo: !esVertical() && estilo().tracks === 'bottom',
+        panPistas: tl.panPistas,
         detalle: tl.detalle,
+        detalleMax: DETALLE_MAX[estilo().detail] || null,
         preguntas: tl.preguntas,
-        mostrar: tl.mostrar,
+        mostrar: mostrarEfectivo(),
         plegadas: tl.plegadas,
         partesCerradas: tl.partesCerradas,
         rutaActual: tl.rutaActual,
         lasDemas: tl.lasDemas,
         ocultas: tl.ocultas,
+        nivelesOcultos: tl.nivelesOcultos,
+        orden: tl.orden,
+        lineas: tl.lineas,
+        historiasPlegadas: tl.historiasPlegadas,
         destacados: tl.destacados,
         contextoTodo: ctxTodo,
       };
@@ -1894,8 +2538,7 @@
     }
 
     function diasDe(que) {
-      const h = historiaActual();
-      const xs = h.eventos.filter((e) => e.ancla !== null).flatMap((e) => [e.ancla, ...e.paradas]);
+      const xs = historiasQueSeVen().flatMap((h) => h.eventos.filter((e) => e.ancla !== null).flatMap((e) => [e.ancla, ...e.paradas]));
       if (que === 'manuscrito' || !ultimo || ultimo.tipo !== 'crono') return xs;
       return [...xs, ...ultimo.d.tramos.flatMap((t) => [t.desde + 12, t.hasta - 13])];
     }
@@ -1923,19 +2566,42 @@
       let html;
       let nombres;
       let nivel;
-      if (tl.vista === 'crono') {
+      if (tl.vista === 'crono' && esVertical()) {
+        const g = modeloCronoV(W, H);
+        ultimo = { tipo: 'crono', d: g.d, W: g.Th, H, V: g };
+        nivel = g.d.nivel;
+        calcularNumeros(g.d.items);
+        html = svgCronoV(g, W, H) + capaCronoV(g, W);
+        nombres = '';
+      } else if (esInfografia()) {
+        const g = modeloInfografia(W, H);
+        ultimo = { tipo: 'info', d: { items: [], nivel: 'tarjetas' }, W: H, H, V: g };
+        nivel = 'tarjetas';
+        html = svgInfografia(g) + capaInfografia(g, W);
+        nombres = '';
+      } else if (tl.vista === 'flujo' && esVertical()) {
+        const g = modeloFlujoV(W, H);
+        ultimo = { tipo: 'flujo', d: g.d, W: g.Th, H, V: g };
+        nivel = g.d.nivel;
+        calcularNumeros(g.d.items);
+        html = svgFlujoV(g, W, H) + capaFlujoV(g, W);
+        nombres = '';
+      } else if (tl.vista === 'crono') {
         if (tl.crono.pxPorDia === null) encuadreInicial(W);
         const d = disponerCrono(p, ixx, estCrono(W, H), met);
         tl.crono.panY = d.panY;
+        tl.panPistas = d.panPistas;
         ultimo = { tipo: 'crono', d, W, H };
         nivel = d.nivel;
+        calcularNumeros(d.items);
         html = svgCrono(d, W, H) + capaCrono(d, W, H);
         nombres = nombresCrono(d, H);
       } else {
         if (tl.flujo.anchoCol === null) encuadreFlujo(W);
-        const d = disponerFlujo(p, ixx, { historia: tl.historia, anchoCol: tl.flujo.anchoCol, panX: tl.flujo.panX, panY: tl.flujo.panY, ancho: W, alto: H, detalle: tl.detalle, preguntas: tl.preguntas, ocultas: tl.ocultas }, met);
+        const d = disponerFlujo(p, ixx, { historia: tl.historia, anchoCol: tl.flujo.anchoCol, panX: tl.flujo.panX, panY: tl.flujo.panY, ancho: W, alto: H, detalle: tl.detalle, detalleMax: DETALLE_MAX[estilo().detail] || null, preguntas: tl.preguntas, ocultas: tl.ocultas }, met);
         ultimo = { tipo: 'flujo', d, W, H };
         nivel = d.nivel;
+        calcularNumeros(d.items);
         html = svgFlujo(d, W, H) + capaFlujo(d, W, H);
         nombres = nombresFlujo(d, H);
       }
@@ -1961,6 +2627,7 @@
       const ind = document.getElementById('lt-nivel');
       if (ind) ind.textContent = NIVEL_NOMBRE[nivel];
     }
+    // La Infografía no lleva niveles ni regla: se recorre de arriba abajo.
     const pedirDibujo = () => {
       if (cuadro) return;
       cuadro = requestAnimationFrame(() => {
@@ -2008,6 +2675,10 @@
       }
       return set;
     }
+    // Resaltar (3.12): los eventos donde aparecen las fichas elegidas; null si no hay ninguna.
+    function resaltadosFichas() {
+      return tl.resaltar.length ? resaltar(historiasQueSeVen(), tl.resaltar) : null;
+    }
     // Con «Orden de escritura» (✅ §7.1), el anterior y el siguiente como se escribieron.
     function vecinosDeEscritura(id) {
       if (!tl.mostrar.ordenEscritura || !id) return new Set();
@@ -2024,21 +2695,33 @@
       const hoverEv = tl.hover && tl.hover.tipo === 'item' ? tl.hover.id : null;
       const hoverRuta = tl.hover && tl.hover.tipo === 'carril' ? tl.hover.id : null;
       const escritura = vecinosDeEscritura(hoverEv);
+      const resalt = resaltadosFichas();
       out.push(`<svg class="lt-svg" width="${W}" height="${H}" viewBox="0 0 ${W} ${H}" xmlns="http://www.w3.org/2000/svg">`);
-      out.push(`<defs><clipPath id="lt-clip-carriles"><rect x="0" y="${y0}" width="${W}" height="${Math.max(0, H - y0)}"/></clipPath><clipPath id="lt-clip-pistas"><rect x="0" y="${d.altoArriba}" width="${W}" height="${Math.max(0, y0 - d.altoArriba)}"/></clipPath><linearGradient id="lt-desvanece" x1="0" x2="1" y1="0" y2="0"><stop offset="0" stop-color="currentColor" stop-opacity="1"/><stop offset="1" stop-color="currentColor" stop-opacity="0"/></linearGradient></defs>`);
+      out.push(`<defs><clipPath id="lt-clip-carriles"><rect x="0" y="${y0}" width="${W}" height="${Math.max(0, d.yFinCarriles - y0)}"/></clipPath><clipPath id="lt-clip-pistas"><rect x="0" y="${d.yPistas}" width="${W}" height="${Math.max(0, d.altoVis)}"/></clipPath><linearGradient id="lt-desvanece" x1="0" x2="1" y1="0" y2="0"><stop offset="0" stop-color="currentColor" stop-opacity="1"/><stop offset="1" stop-color="currentColor" stop-opacity="0"/></linearGradient></defs>`);
       out.push(`<rect class="lt-fondo" x="0" y="0" width="${W}" height="${H}"/>`);
       // Fondo de eras: las del primer tipo tiñen el lienzo, alternando (3.6).
-      const pistaEras = d.pistas.find((pp) => pp.id === 'eras');
-      if (pistaEras) {
-        pistaEras.elementos.forEach((e, i) => {
+      // (Las eras que cubren toda la vista también tiñen: por eso salen de `erasFondo` y no de la pista.)
+      if (estilo().eraBackground !== false) {
+        d.erasFondo.forEach((e, i) => {
           const x0 = Math.max(-10, e.x0);
           const x1 = Math.min(W + 10, e.x1 === null ? e.x0 + 2 : e.x1);
-          if (x1 > x0) out.push(`<rect class="lt-era-fondo ${i % 2 ? 'b' : 'a'}" x="${n2(x0)}" y="${y0}" width="${n2(x1 - x0)}" height="${H - y0}"/>`);
+          if (x1 > x0) out.push(`<rect class="lt-era-fondo ${i % 2 ? 'b' : 'a'}" x="${n2(x0)}" y="${y0}" width="${n2(x1 - x0)}" height="${d.yFinCarriles - y0}"/>`);
         });
       }
-      // Pistas de contexto.
+      // Zona de contexto: «Vigente» fija arriba y las pistas debajo, con su propio desplazamiento.
+      if (d.altoVigente) out.push(svgVigente(d, W));
       out.push(`<g clip-path="url(#lt-clip-pistas)">${svgPistas(d, W)}</g>`);
-      if (d.pistas.length) out.push(`<line class="lt-sep" x1="0" x2="${W}" y1="${y0 - 3}" y2="${y0 - 3}"/>`);
+      if (d.altoPistas) {
+        out.push(`<line class="lt-sep firme" x1="0" x2="${W}" y1="${d.abajo ? d.yZona - 3 : y0 - 3}" y2="${d.abajo ? d.yZona - 3 : y0 - 3}"/>`);
+        // El borde de abajo se arrastra para cambiar el alto máximo de la zona (se guarda en ui.json); si las pistas no
+        // caben, una barrita a la derecha dice cuánto hay y la rueda las desplaza.
+        if (!d.abajo) out.push(`<g class="lt-zona-borde" data-lt="zona-borde"><title>Arrastra para cambiar el alto de la zona de contexto</title><rect class="lt-zona-golpe" x="0" y="${y0 - 8}" width="${W}" height="9"/><rect class="lt-zona-asa" x="${n2(W / 2 - 14)}" y="${y0 - 5}" width="28" height="3" rx="1.5"/></g>`);
+        if (d.contenidoPistas > d.altoVis) {
+          const alto = Math.max(14, (d.altoVis * d.altoVis) / d.contenidoPistas);
+          const ty = d.yPistas + (d.panPistas * (d.altoVis - alto)) / (d.contenidoPistas - d.altoVis);
+          out.push(`<rect class="lt-zona-barra" x="${W - 5}" y="${n2(ty)}" width="3" height="${n2(alto)}" rx="1.5"><title>Hay más en la zona de contexto: la rueda sobre ella la desplaza</title></rect>`);
+        }
+      }
       // Carriles.
       const c = [];
       // Banderas que bajan finas y tenues: inicio de cada historia y última fecha (3.5).
@@ -2066,8 +2749,14 @@
       }
       // Líneas de las rutas, troncos y codos.
       for (const l of d.lineas) {
-        const k = cls('lt-carril', l.nivel > 1 && 'sub', l.actual && 'actual', l.espera && 'espera', l.propuesta && 'propuesta', l.atenuada && 'atenuada', l.sinEventos && 'vacia', hoverRuta === l.ruta && 'resaltada');
+        const k = cls('lt-carril', l.nivel > 1 && 'sub', l.actual && 'actual', l.espera && 'espera', l.propuesta && 'propuesta', l.atenuada && 'atenuada', l.sinEventos && 'vacia', l.resumen && 'resumen', l.trazo && l.trazo !== 'solida' && !l.espera && `trazo-${l.trazo}`, hoverRuta === `${l.historia}|${l.ruta}` && 'resaltada');
         c.push(`<line class="${k}" data-lt="carril:${esc(l.historia)}|${esc(l.ruta)}" x1="${n2(l.x0)}" x2="${n2(l.x1)}" y1="${n2(l.y)}" y2="${n2(l.y)}" style="stroke:${l.color}"/>`);
+      }
+      // Muñones (3.7): las opciones que no se tomaron (línea recta) y las rutas ocultas («(oculta)»). Un clic actúa.
+      for (const m of d.munones) {
+        const y = m.y + (m.nivelPila + 1) * met.filaRotulo;
+        const x = m.x;
+        c.push(`<g class="${cls('lt-munon', m.tipo)}" data-lt="munon:${esc(m.historia)}|${esc(m.ruta)}|${m.tipo}"><title>${esc(m.tipo === 'oculta' ? `${m.nombre}: clic para mostrarla` : `Clic: ver la historia por ${m.nombre.slice(2)}`)}</title><path class="lt-munon-linea" d="M${n2(x)},${n2(m.y)} V${n2(y - met.codo)} Q${n2(x)},${n2(y)} ${n2(x + met.codo)},${n2(y)} H${n2(x + 3 * met.codo)}" style="stroke:${m.color}"/><text class="lt-munon-txt" x="${n2(x + 3.5 * met.codo)}" y="${n2(y + 4)}">${esc(m.nombre)}</text><rect class="lt-hit" x="${n2(x - 4)}" y="${n2(y - 9)}" width="${n2(met.medir(m.nombre, 'chico') + 4 * met.codo)}" height="18"/></g>`);
       }
       for (const k of d.codos) {
         const dir = k.y1 > k.y0 ? 1 : -1;
@@ -2086,23 +2775,24 @@
       for (const it of d.items) {
         if (it.enRacimo) continue;
         const ev = it.ev;
-        const h = historiaActual();
+        const h = histDe(it.historia);
         const r = h.rutas.get(it.ruta);
         const color = it.forma === 'global' ? 'var(--color-lt-global)' : it.forma === 'contexto' ? 'var(--color-lt-context)' : r ? r.color : 'var(--color-route-main)';
         const estado = ESTADO_CLASE[ev.estado] || '';
-        const atenuado = tl.lasDemas === 'atenuar' && !it.enActual;
+        const atenuado = (tl.lasDemas === 'atenuar' && !it.enActual) || (resalt && !resalt.has(ev.id));
         const hov = hoverEv === ev.id;
-        const k = cls('lt-n', it.forma, it.suelta && 'suelta', estado, atenuado && 'atenuada', hov && 'hover', mark.has(ev.id) && 'resaltado', escritura.has(ev.id) && 'escritura', tl.foco === ev.id && 'foco', it.destacado && 'destacado', ev.obsoleta && 'obsoleta', tl.previa === ev.id && 'abierto');
+        const k = cls('lt-n', it.forma, it.suelta && 'suelta', estado, atenuado && 'atenuada', hov && 'hover', (mark.has(ev.id) || (resalt && resalt.has(ev.id))) && 'resaltado', escritura.has(ev.id) && 'escritura', tl.foco === ev.id && 'foco', it.destacado && 'destacado', ev.obsoleta && 'obsoleta', tl.previa === ev.id && 'abierto');
         // Paradas: nodos chicos sobre el carril, unidos al ancla por el conector (§7.6).
         if (it.paradas.length) {
           for (const xp of it.paradas) {
-            if (tl.mostrar.conectores) capaNodos.push(`<line class="lt-conector" x1="${n2(it.x)}" x2="${n2(xp)}" y1="${n2(it.y)}" y2="${n2(it.y)}" style="stroke:${color}"/>`);
+            if (conectorVisible()) capaNodos.push(`<line class="lt-conector${claseConector()}" x1="${n2(it.x)}" x2="${n2(xp)}" y1="${n2(it.y)}" y2="${n2(it.y)}" style="stroke:${color}"/>`);
             capaNodos.push(`<circle class="lt-parada" cx="${n2(xp)}" cy="${n2(it.y)}" r="${met.nodo * 0.32}" style="stroke:${color}"/>`);
           }
         }
         if (it.forma === 'contexto' && it.x1 !== null && it.x1 !== undefined) capaNodos.push(`<line class="lt-ctx-barra" x1="${n2(it.x)}" x2="${n2(Math.min(it.x1, W + 20))}" y1="${n2(it.y + 5)}" y2="${n2(it.y + 5)}"/>`);
         const s = it.estructural ? met.nodoEstructura / 2 : it.suelta ? met.nodo * 0.28 : met.nodo / 2;
-        capaNodos.push(`<g class="${k}" data-lt="item:${esc(it.clave)}" data-ev="${esc(ev.id)}" style="--c:${color}"><title>${esc(ev.nombre)}</title>${forma(it.forma, it.x, it.y, s + (hov ? 1.5 : 0), 'class="lt-forma"')}<circle class="lt-hit" cx="${n2(it.x)}" cy="${n2(it.y)}" r="${Math.max(9, s + 4)}"/></g>`);
+        const nd = nodoDeEstilo(it, s);
+        capaNodos.push(`<g class="${k}" data-lt="item:${esc(it.clave)}" data-ev="${esc(ev.id)}" style="--c:${colorDeNodo(it, color)}"><title>${esc(ev.nombre)}</title>${forma(nd.forma, it.x, it.y, nd.s + (hov ? 1.5 : 0), 'class="lt-forma"')}${textoNodo(nd, it.x, it.y)}<circle class="lt-hit" cx="${n2(it.x)}" cy="${n2(it.y)}" r="${Math.max(9, nd.s + 4)}"/></g>`);
         if (ev.obsoleta) capaRotulos.push(`<text class="lt-aviso" x="${n2(it.x - 4)}" y="${n2(it.y + 18)}">⚠</text>`);
         if (it.rotulo && d.nivel !== 'tarjetas') {
           const yR = it.y - (it.radio + 6) - it.rotulo.fila * met.filaRotulo;
@@ -2123,7 +2813,7 @@
       c.push(capaNodos.join(''), capaRotulos.join(''));
       // Guía del contexto: cruza todos los carriles en su fecha (3.6, «Global por naturaleza»).
       if (tl.hover && tl.hover.tipo === 'ctx') {
-        const e = d.pistas.flatMap((pp) => pp.elementos).find((x) => x.id === tl.hover.id);
+        const e = d.pistas.flatMap((pp) => pp.elementos).find((x) => x.id === tl.hover.id) || d.erasFondo.find((x) => x.id === tl.hover.id && x.x0 >= 0);
         if (e) c.push(`<line class="lt-guia-ctx" x1="${n2(e.x0)}" x2="${n2(e.x0)}" y1="${y0}" y2="${H}"/>`);
       }
       // Avisos de lo que queda fuera, en el borde de cada fila (3.5).
@@ -2177,41 +2867,97 @@
       return xs.length ? Math.max(...xs) : null;
     }
 
+    // «Vigente» (3.6): lo que cubre toda la vista, en una fila fija de etiquetas. Un clic abre la ficha; la etiqueta de
+    // varias vidas las lista con su edad al pasar el mouse.
+    function svgVigente(d, W) {
+      const cal = calendario(indiceActual().eje);
+      const y = d.yZona;
+      const h = d.altoVigente;
+      const alto = met.pistaFila - 4;
+      const cy = y + (h - alto) / 2;
+      const out = [`<g class="lt-vigente"><rect class="lt-vigente-fondo" x="0" y="${y}" width="${W}" height="${h}"/><line class="lt-sep" x1="0" x2="${W}" y1="${y + h}" y2="${y + h}"/>`];
+      const chips = d.vigente;
+      let x = 8;
+      for (let i = 0; i < chips.length; i++) {
+        const c = chips[i];
+        const sepW = i ? met.medir(c.sep.trim(), 'chico') + 10 : 0;
+        const texto = i === 0 ? cortar(c.texto, W - 40, 'chico') : c.texto;
+        const w = met.medir(texto, 'chico') + 14;
+        const quedan = chips.length - i - 1;
+        const reserva = quedan ? met.medir(`+${quedan}`, 'chico') + 22 : 0;
+        if (i > 0 && x + sepW + w + reserva > W - 8) {
+          const resto = chips.slice(i);
+          const wMas = met.medir(`+${resto.length}`, 'chico') + 14;
+          out.push(`<g class="lt-vig mas" data-lt="vig:mas"><title>${esc(resto.map((r) => r.texto).join('\n'))}</title><rect class="lt-vig-chip" x="${n2(x + 4)}" y="${n2(cy)}" width="${n2(wMas)}" height="${alto}" rx="${alto / 2}"/><text x="${n2(x + 4 + 7)}" y="${n2(cy + alto / 2 + 4)}">+${resto.length}</text></g>`);
+          break;
+        }
+        if (i) {
+          out.push(`<text class="lt-vig-sep" x="${n2(x + 4)}" y="${n2(cy + alto / 2 + 4)}">${esc(c.sep.trim())}</text>`);
+          x += sepW;
+        }
+        const hov = tl.hover && tl.hover.tipo === 'ctx' && tl.hover.id === c.id;
+        const conCtx = c.c && c.c.ruta !== undefined;
+        const dato = conCtx ? ` data-lt="ctx:${esc(c.id)}" data-vig="1"` : ` data-lt="vig:${esc(c.id)}"`;
+        const estado = (c.c && ESTADO_CLASE[c.c.estado]) || '';
+        const titulo = c.titulo || (conCtx ? `${tituloCtx({ c: c.c }, cal).replace(/ Resalta.*$/, '')} · cubre toda la vista · clic abre su ficha` : `${c.texto} · cubre toda la vista`);
+        const relleno = c.color ? ` style="fill:${c.color}"` : '';
+        out.push(`<g class="${cls('lt-vig', c.tipo, estado, hov && 'hover')}"${dato}><title>${esc(titulo)}</title><rect class="lt-vig-chip" x="${n2(x)}" y="${n2(cy)}" width="${n2(w)}" height="${alto}" rx="${alto / 2}"${relleno}/><text x="${n2(x + 7)}" y="${n2(cy + alto / 2 + 4)}">${esc(texto)}</text></g>`);
+        x += w;
+      }
+      out.push('</g>');
+      return out.join('');
+    }
+
     function svgPistas(d, W) {
       const out = [];
       const cal = calendario(indiceActual().eje);
-      d.pistas.forEach((p, i) => {
-        out.push(`<rect class="lt-pista ${i % 2 ? 'b' : 'a'}" x="0" y="${n2(p.y)}" width="${W}" height="${p.alto}"/>`);
-        const yFila = (f) => p.y + 2 + f * met.pistaFila + met.pistaFila / 2;
-        if (p.id === 'calendario') {
-          // Las estaciones tiñen la pista con su color.
-          for (const e of estaciones(d.absVentana[0], d.absVentana[1], cal.codigo)) {
-            const x0 = Math.max(-5, d.X(e.desde));
-            const x1 = Math.min(W + 5, d.X(e.hasta));
-            if (x1 <= x0) continue;
-            out.push(`<rect class="lt-estacion" x="${n2(x0)}" y="${n2(p.y + 2)}" width="${n2(x1 - x0)}" height="${p.alto - 4}" style="fill:${e.color}"><title>${esc(e.nombre)}</title></rect>`);
-            if (x1 - x0 > met.medir(e.nombre, 'chico') + 16) out.push(`<text class="lt-estacion-txt" x="${n2(Math.max(x0, 0) + 6)}" y="${n2(yFila(0) + 4)}">${esc(e.nombre.toLowerCase())}</text>`);
-          }
+      // Si un corte de tiempo muerto tapa el borde izquierdo, los nombres empiezan después de él.
+      const bordeIzq = Math.max(0, ...d.cortes.filter((k) => k.x0 <= 0 && k.x1 > 0).map((k) => k.x1));
+      d.pistas.forEach((p) => {
+        // Plegada: una franja fina sin nombres; al pasar el mouse dice lo que hay (3.6).
+        const fino = p.plegada;
+        const lista = fino ? `<title>${esc(`${p.nombre} · ${p.cuenta} a la vista: ${[...p.elementos.map((e) => e.nombre), ...(p.estaciones || []).map((e) => e.nombre)].join(', ')}`)}</title>` : '';
+        out.push(`<rect class="lt-pista ${p.idx % 2 ? 'b' : 'a'}" x="0" y="${n2(p.y)}" width="${W}" height="${p.alto}">${lista}</rect>`);
+        const yFila = (f) => (fino ? p.y + p.alto / 2 : p.y + 2 + f * met.pistaFila + met.pistaFila / 2);
+        // Las estaciones tiñen la pista con su color.
+        for (const e of p.estaciones || []) {
+          const x0 = Math.max(-5, e.x0);
+          const x1 = Math.min(W + 5, e.x1);
+          if (x1 <= x0) continue;
+          out.push(`<rect class="lt-estacion" x="${n2(x0)}" y="${n2(p.y + 2)}" width="${n2(x1 - x0)}" height="${p.alto - 4}" style="fill:${e.color}"><title>${esc(e.nombre)}</title></rect>`);
+          if (!fino && x1 - x0 > met.medir(e.nombre, 'chico') + 16) out.push(`<text class="lt-estacion-txt" x="${n2(Math.max(x0, 0) + 6)}" y="${n2(yFila(0) + 4)}">${esc(e.nombre.toLowerCase())}</text>`);
         }
         for (const e of p.elementos) {
           const y = yFila(e.fila);
           const estado = ESTADO_CLASE[e.estado] || '';
           const hov = tl.hover && tl.hover.tipo === 'ctx' && tl.hover.id === e.id;
-          const base = cls('lt-ctx', e.tipo, estado, hov && 'hover');
+          const base = cls('lt-ctx', e.tipo, estado, hov && 'hover', e.c.ruta && tl.destacados.includes(e.c.ruta) && 'destacado');
           const titulo = tituloCtx(e, cal);
+          // Por confirmar lleva «?»; con «Todas», lo que tiene ámbito dice de qué historia es (3.6).
+          const marca = `${e.estado === 'unconfirmed' ? ' ?' : ''}${tl.historia === 'todas' && e.c.historias ? ` · ${e.c.historias.join(', ')}` : ''}`;
           if (e.x1 !== null) {
             const x0 = Math.max(-20, e.x0);
             const x1 = e.x1 === Infinity ? W + 20 : Math.min(W + 20, e.x1);
             if (x1 < -10 || x0 > W + 10) continue;
-            const alto = e.tipo === 'vida' ? 6 : p.id === 'eras' ? met.pistaFila - 4 : 10;
+            const alto = fino ? 3 : e.tipo === 'vida' ? 6 : p.id === 'eras' ? met.pistaFila - 4 : 10;
             const abierto = e.x1 === Infinity;
             out.push(`<g class="${base}" data-lt="ctx:${esc(e.id)}"><title>${esc(titulo)}</title><rect class="lt-barra${abierto ? ' abierta' : ''}" x="${n2(x0)}" y="${n2(y - alto / 2)}" width="${n2(Math.max(2, x1 - x0))}" height="${alto}" rx="${alto / 2}"/>`);
+            if (fino) {
+              out.push('</g>');
+              continue;
+            }
             if (e.tipo === 'vida' && !e.c.abierta && e.x1 <= W) out.push(`<text class="lt-muerte" x="${n2(e.x1 + 3)}" y="${n2(y + 4)}">†</text>`);
+            // Cumpleaños como marcas en la vida (pregunta 4, «a»), con la edad desde el nivel Títulos.
+            for (const b of e.cumples || []) {
+              if (b.x < -5 || b.x > W + 5) continue;
+              out.push(`<circle class="lt-cumple" cx="${n2(b.x)}" cy="${n2(y)}" r="3"><title>${esc(`${e.nombre} cumple ${b.edad} · ${textoFecha(b.abs, cal.codigo)}`)}</title></circle>`);
+              if (d.nivel === 'titulos' || d.nivel === 'tarjetas') out.push(`<text class="lt-cumple-txt" x="${n2(b.x + 5)}" y="${n2(y + 9)}">${b.edad}</text>`);
+            }
             // El nombre va al inicio de la barra o, si ese inicio quedó fuera, pegado al borde izquierdo.
-            const tx = Math.max(x0, 0) + (p.id === 'eras' ? 6 : 4);
+            const tx = Math.max(x0, bordeIzq) + (p.id === 'eras' ? 6 : 4);
             const extra = e.tipo === 'vida' && tl.hover && hov ? '' : e.hijas && !e.abierta ? ` ▸ ${e.hijas}` : '';
             const incluye = e.c.incluye && e.c.incluye.length ? ` · incluye ${e.c.incluye.length} ${e.c.incluye.length === 1 ? 'escena' : 'escenas'}` : '';
-            const nombre = `${e.nombre}${extra}${incluye}`;
+            const nombre = `${e.nombre}${marca}${extra}${incluye}`;
             const ty = e.tipo === 'vida' ? y - 5 : y + 4;
             out.push(`<text class="lt-ctx-txt" x="${n2(tx)}" y="${n2(ty)}">${esc(nombre)}</text></g>`);
             // El corchete de las partes: de la barra madre a las hijas, con sangría (3.6).
@@ -2221,18 +2967,33 @@
             }
           } else {
             if (e.x0 < -20 || e.x0 > W + 20) continue;
-            const f = e.tipo === 'anual' ? (e.clase === 'stellar' ? 'global' : 'normal') : 'contexto';
-            out.push(`<g class="${base}" data-lt="ctx:${esc(e.id)}"><title>${esc(titulo)}</title>${forma(f, e.x0, y, f === 'normal' ? 3.5 : 5, `class="lt-ctx-nodo ${e.clase || ''}"`)}`);
-            const nombre = e.tipo === 'anual' ? e.nombre : e.nombre;
-            if (d.nivel !== 'panorama') out.push(`<text class="lt-ctx-txt" x="${n2(e.x0 + 9)}" y="${n2(y + 4)}">${esc(nombre)}</text>`);
+            const f = e.tipo === 'anual' || e.tipo === 'cumple' ? (e.clase === 'stellar' ? 'global' : 'normal') : 'contexto';
+            out.push(`<g class="${base}" data-lt="ctx:${esc(e.id)}"><title>${esc(titulo)}</title>${forma(f, e.x0, y, fino ? 3 : f === 'normal' ? 3.5 : 5, `class="lt-ctx-nodo ${e.clase || ''}"`)}`);
+            const nombre = `${e.nombre}${marca}`;
+            if (!fino && d.nivel !== 'panorama') out.push(`<text class="lt-ctx-txt" x="${n2(e.x0 + 9)}" y="${n2(y + 4)}">${esc(nombre)}</text>`);
             out.push('</g>');
-            if (e.madre && p.id === 'sucesos') {
+            if (!fino && e.madre && p.id === 'sucesos') {
               const madre = p.elementos.find((m) => m.c.ruta === e.madre);
               if (madre) out.push(`<path class="lt-corchete" d="M${n2(Math.max(madre.x0, -2) + 2)},${n2(yFila(madre.fila) + 5)} V${n2(y)} H${n2(e.x0 - 6)}"/>`);
             }
           }
         }
       });
+      // Las pistas sin nada a la vista no ocupan fila: una línea al pie las nombra.
+      // Va en el primer hueco entre cortes de tiempo muerto donde cabe (si ninguno, en el más ancho, acortada).
+      if (d.vacias.length) {
+        const texto = `Nada a la vista: ${d.vacias.join(', ')}`;
+        const huecos = [];
+        let x = 0;
+        for (const k of [...d.cortes].sort((a, b) => a.x0 - b.x0)) {
+          if (k.x0 > x) huecos.push([x, k.x0]);
+          x = Math.max(x, k.x1);
+        }
+        if (x < W) huecos.push([x, W]);
+        const w = met.medir(texto, 'chico') + 16;
+        const hueco = huecos.find(([a, b]) => b - a >= w) || huecos.sort((p, q) => q[1] - q[0] - (p[1] - p[0]))[0];
+        if (hueco) out.push(`<text class="lt-vacia-txt" x="${n2(hueco[0] + 8)}" y="${n2(d.yVacias + met.pistaFila / 2 + 4)}"><title>${esc(texto)}</title>${esc(cortar(texto, hueco[1] - hueco[0] - 16, 'chico'))}</text>`);
+      }
       return out.join('');
     }
 
@@ -2347,7 +3108,9 @@
       const xb = d.X(b);
       const w = Math.max(met.medir(texto1, 'fuerte'), met.medir(texto2, 'chico')) + 20;
       const x = Math.min(Math.max((xa + xb) / 2 - w / 2, 4), W - w - 4);
-      const y = d.yCarriles + 4;
+      // Debajo del último carril, para no tapar los rótulos.
+      const H = ultimo ? ultimo.H : d.yCarriles + 200;
+      const y = Math.min(H - 90, Math.max(d.yCarriles, ...d.lineas.map((l) => l.y)) + 28);
       return `<g class="lt-medidor-caja"><rect x="${n2(x)}" y="${n2(y)}" width="${n2(w)}" height="38" rx="6"/><text class="fuerte" x="${n2(x + 10)}" y="${n2(y + 16)}">${esc(texto1)}</text><text x="${n2(x + 10)}" y="${n2(y + 31)}">${esc(texto2)}</text></g>`;
     }
 
@@ -2355,29 +3118,34 @@
     function capaCrono(d, W) {
       const out = [];
       const cal = calendario(indiceActual().eje);
-      const h = historiaActual();
       if (d.nivel === 'tarjetas') {
         for (const it of d.items) {
           if (!it.tarjeta || it.enRacimo) continue;
           const top = it.y - it.radio - met.gapRotulo - (it.tarjeta.fila + 1) * (met.tarjetaAlto + met.tarjetaGap) + met.tarjetaGap;
           if (top > d.yCarriles + 2000 || top + met.tarjetaAlto < d.yCarriles - 40) continue;
-          out.push(htmlTarjeta(it, { left: it.tarjeta.x0, top, ancho: met.tarjetaAncho, alto: met.tarjetaAlto, cal, h, recorte: top < d.yCarriles ? d.yCarriles - top : 0 }));
+          out.push(htmlTarjeta(it, { left: it.tarjeta.x0, top, ancho: met.tarjetaAncho, alto: met.tarjetaAlto, cal, h: histDe(it.historia), recorte: top < d.yCarriles ? d.yCarriles - top : 0 }));
         }
       }
       // La tarjeta flotante con la distancia al anterior (3.5, 3.9), si el nivel no muestra la tarjeta.
       const flotaId = tl.hover && tl.hover.tipo === 'item' ? tl.hover.id : tl.foco;
-      if (flotaId && d.nivel !== 'tarjetas' && !tl.previa) {
+      if (flotaId && d.nivel !== 'tarjetas' && !tl.previa && !tl.menu) {
         const it = d.items.find((x) => x.ev.id === flotaId && x.forma !== 'contexto');
-        if (it && it.y >= d.yCarriles && it.x >= -10 && it.x <= W + 10) out.push(htmlFlotante(it, d, W, cal, h));
+        if (it && it.y >= d.yCarriles && it.x >= -10 && it.x <= W + 10) out.push(htmlFlotante(it, d, W, cal, histDe(it.historia)));
       }
       if (tl.previa) {
         const it = d.items.find((x) => x.ev.id === tl.previa);
-        if (it) out.push(htmlPrevia(it.ev, it.x, it.y, W, cal, h));
+        if (it) out.push(htmlPrevia(it.ev, it.x, it.y, W, cal, histDe(it.historia)));
       }
       if (tl.hover && tl.hover.tipo === 'racimo') {
         const rc = d.racimos.find((x) => `${x.historia}|${x.id}` === tl.hover.id);
         if (rc) out.push(htmlRacimo(rc, W, cal));
       }
+      // Sin vínculo con el eje (3.8): el bloque lo dice y ofrece verlo con su eje (encima de los cortes, para leerse).
+      for (const a of d.avisos || []) {
+        if (a.y < d.yCarriles) continue;
+        out.push(`<div class="lt-aviso-bloque" style="left:${met.codo}px;top:${n2(a.y - 12)}px"><span>${esc(a.texto)}</span>${a.accion ? `<button type="button" class="small ghost" data-act="tl-ver-eje" data-valor="${esc(a.cal)}">${esc(a.accion)} ›</button>` : ''}</div>`);
+      }
+      out.push(htmlMenu(d, W), htmlDialogo(W));
       return `<div class="lt-capa">${out.join('')}</div>`;
     }
 
@@ -2389,18 +3157,22 @@
     function fechaEvento(ev, cal) {
       if (ev.ancla === null) return 'sin fecha';
       const t = textoFecha(ev.ancla, cal.codigo, { hora: ev.conHora });
-      return ev.paradas.length ? `${t} → ${ev.paradas.map((p) => textoFecha(p, cal.codigo, { anio: false })).join(', ')}` : t;
+      return ev.paradas && ev.paradas.length ? `${t} → ${ev.paradas.map((p) => textoFecha(p, cal.codigo, { anio: false })).join(', ')}` : t;
     }
 
-    function htmlTarjeta(it, { left, top, ancho, alto, cal, h, recorte = 0, grande = false }) {
+    function htmlTarjeta(it, { left, top, ancho, alto, cal, h, recorte = 0, grande = false, num = null }) {
       const ev = it.ev;
       const r = h.rutas.get(it.ruta);
       const color = it.forma === 'global' ? 'var(--color-lt-global)' : r ? r.color : 'var(--color-route-main)';
       const estado = ESTADO_CLASE[ev.estado] || '';
-      const img = ev.imagen ? `<img src="${esc(ev.imagen)}" alt="" loading="lazy">` : '';
-      const lugar = [ev.lugar, ev.presentes && ev.presentes.length ? ev.presentes.join(', ') : ''].filter(Boolean).join(' · ');
+      // Una sola forma de tarjeta, con campos que se encienden (3.11): imagen, fecha, lugar, presentes, primera línea, archivo y número.
+      const campos = new Set(estilo().card);
+      if (num === null && campos.has('number') && numerosActuales.has(ev.id)) num = numerosActuales.get(ev.id);
+      const img = campos.has('image') && ev.imagen ? `<img src="${esc(ev.imagen)}" alt="" loading="lazy">` : '';
+      const lugar = [campos.has('place') ? ev.lugar : '', campos.has('present') && ev.presentes && ev.presentes.length ? ev.presentes.join(', ') : ''].filter(Boolean).join(' · ');
+      const conLinea = campos.has('firstLine') || (!img && campos.has('image'));
       const kicker = { decision: 'Decisión', union: 'Unión', final: `Final · ${r ? r.nombre : ''}`, global: 'Suceso global' }[it.forma];
-      return `<div class="${cls('lt-tarjeta', img && 'con-imagen', estado, grande && 'grande', tl.foco === ev.id && 'foco', tl.hover && tl.hover.id === ev.id && 'hover')}" data-lt="item:${esc(it.clave || ev.id)}" style="left:${n2(left)}px;top:${n2(top)}px;width:${n2(ancho)}px;height:${n2(alto)}px;--c:${color};${recorte ? `clip-path:inset(${n2(recorte)}px 0 0 0);` : ''}">${img}<div class="lt-tarjeta-txt">${kicker ? `<span class="lt-kicker">${esc(kicker)}</span>` : ''}<b>${esc(ev.nombre)}${ev.estado === 'unconfirmed' ? ' ?' : ''}</b><span class="lt-fecha">${esc(fechaEvento(ev, cal))}</span>${lugar ? `<span class="lt-lugar">${esc(lugar)}</span>` : ''}${ev.primeraLinea && !img ? `<span class="lt-linea">${esc(ev.primeraLinea.replace(/\[\[([^\]|]+)(\|[^\]]*)?\]\]/g, '$1'))}</span>` : ''}</div></div>`;
+      return `<div class="${cls('lt-tarjeta', img && 'con-imagen', num !== null && 'numerada', estado, grande && 'grande', tl.foco === ev.id && 'foco', tl.hover && tl.hover.id === ev.id && 'hover')}" data-lt="item:${esc(it.clave || ev.id)}" style="left:${n2(left)}px;top:${n2(top)}px;width:${n2(ancho)}px;height:${n2(alto)}px;--c:${color};${recorte ? `clip-path:inset(${n2(recorte)}px 0 0 0);` : ''}">${img}${num !== null ? `<span class="lt-num">${num}</span>` : ''}<div class="lt-tarjeta-txt">${kicker ? `<span class="lt-kicker">${esc(kicker)}</span>` : ''}<b>${esc(ev.nombre)}${ev.estado === 'unconfirmed' ? ' ?' : ''}</b>${campos.has('date') ? `<span class="lt-fecha">${esc(fechaEvento(ev, cal))}</span>` : ''}${lugar ? `<span class="lt-lugar">${esc(lugar)}</span>` : ''}${campos.has('file') ? `<span class="lt-archivo">${esc(ev.archivo.replace(/^Manuscrito\//, ''))}</span>` : ''}${ev.primeraLinea && conLinea ? `<span class="lt-linea">${esc(ev.primeraLinea.replace(/\[\[([^\]|]+)(\|[^\]]*)?\]\]/g, '$1'))}</span>` : ''}</div></div>`;
     }
 
     // «3 días después de ‹El mercado›»: dentro de su ruta, con el anterior de su recorrido (3.5).
@@ -2422,7 +3194,7 @@
       const arriba = it.y - d.yCarriles > 150;
       const yy = arriba ? it.y - 14 : it.y + 16;
       const img = ev.imagen ? `<img src="${esc(ev.imagen)}" alt="">` : '';
-      const lugar = [ev.lugar, ev.presentes.length ? ev.presentes.join(', ') : ''].filter(Boolean).join(' · ');
+      const lugar = [ev.lugar, ev.presentes && ev.presentes.length ? ev.presentes.join(', ') : ''].filter(Boolean).join(' · ');
       const dist = it.suelta ? '' : distanciaAlAnterior(ev, h, it.ruta);
       return `<div class="lt-flota${arriba ? ' arriba' : ''}" style="left:${n2(x)}px;top:${n2(yy)}px;width:${ancho}px">${img}<div class="lt-flota-txt"><b>${esc(ev.nombre)}</b><span class="lt-fecha">${esc(it.suelta ? `${textoFecha(ev.ancla, cal.codigo)} · fecha suelta en la prosa` : fechaEvento(ev, cal))}</span><span>${esc(it.suelta ? ev.linea : rutaTexto(h, ev))}</span>${lugar ? `<span class="lt-lugar">${esc(lugar)}</span>` : ''}${dist ? `<span class="lt-dist">${esc(dist)}</span>` : ''}</div></div>`;
     }
@@ -2431,7 +3203,7 @@
       const ancho = 300;
       const left = Math.min(Math.max(x + 16, 6), W - ancho - 6);
       const img = ev.imagen ? `<img src="${esc(ev.imagen)}" alt="">` : '';
-      const lugar = [ev.lugar ? `Lugar: ${ev.lugar}` : '', ev.presentes.length ? `Presentes: ${ev.presentes.join(', ')}` : ''].filter(Boolean);
+      const lugar = [ev.lugar ? `Lugar: ${ev.lugar}` : '', ev.presentes && ev.presentes.length ? `Presentes: ${ev.presentes.join(', ')}` : ''].filter(Boolean);
       const que = ev.decision && ev.decision.length ? `Decisión: ${ev.decision.map((k) => h.rutas.get(k).nombre).join(', ')}` : ev.union && ev.union.length ? `Unión de ${ev.union.map((k) => h.rutas.get(k).nombre).join(' y ')}` : '';
       return `<div class="lt-previa pop" data-pop style="left:${n2(left)}px;top:${n2(Math.max(8, y - 40))}px;width:${ancho}px">${img}<div class="pop-title">${esc(ev.nombre)}</div><div class="lt-previa-cuerpo"><span class="lt-fecha">${esc(fechaEvento(ev, cal))}</span><span>${esc(rutaTexto(h, ev))} · ${esc(ev.archivo.replace(/^Manuscrito\//, ''))}</span>${que ? `<span>${esc(que)}</span>` : ''}${lugar.map((l) => `<span class="lt-lugar">${esc(l)}</span>`).join('')}${ev.primeraLinea ? `<p class="lt-linea">${esc(ev.primeraLinea.replace(/\[\[([^\]|]+)(\|[^\]]*)?\]\]/g, '$1'))}</p>` : ''}</div><div class="pop-buttons left"><button type="button" class="small" data-act="tl-ir-parrafo" data-archivo="${esc(ev.archivo)}">Ir al párrafo</button>${ev.ficha ? `<button type="button" class="small ghost" data-act="tl-abrir-ficha" data-ruta="${esc(ev.ficha)}">Abrir ficha</button>` : ''}<button type="button" class="small ghost" data-act="tl-cerrar-previa">Cerrar</button></div></div>`;
     }
@@ -2447,30 +3219,46 @@
     function nombresCrono(d, H) {
       const out = [];
       out.push(`<div class="lt-nombre-regla" style="height:${d.altoArriba}px"><span class="muted">Eje</span> ${esc(calendario(indiceActual().eje).nombre)}</div>`);
-      for (const n of d.nombres.filter((x) => x.tipo === 'pista')) {
-        out.push(`<button type="button" class="lt-nombre pista" data-act="tl-plegar-pista" data-id="${esc(n.id)}" style="top:${n2(n.y)}px;height:${met.pistaFila + 2}px" title="${n.plegada ? 'Abrir' : 'Plegar'} la pista">${icoChico(n.plegada ? 'chevron-right' : 'chevron-down')}${esc(n.texto)}${n.id === 'vidas' || n.plegada ? ` <span class="muted">(${n.cuenta})</span>` : ''}</button>`);
-      }
+      if (d.altoVigente) out.push(`<div class="lt-nombre vigente" style="top:${d.yZona}px;height:${d.altoVigente}px" title="Lo que cubre toda la vista: eras, sucesos, vidas y estación vigentes">Vigente</div>`);
+      // Las pistas van en una caja que recorta lo que se desplaza (la zona tiene su propio desplazamiento).
+      const pistas = d.nombres
+        .filter((x) => x.tipo === 'pista')
+        .map((n) => {
+          // «N a la vista» si cabe en la columna; si no, solo «N» (el título lo dice entero).
+          const largo = `${n.texto} · ${n.cuenta} a la vista`;
+          const corto = met.medir(largo, 'chico') <= met.anchoNombres - 48;
+          const cuenta = n.plegada ? ` <span class="muted" title="${n.cuenta} a la vista">· ${corto ? `${n.cuenta} a la vista` : n.cuenta}</span>` : '';
+          return `<button type="button" class="lt-nombre pista ${n.idx % 2 ? 'b' : 'a'}${n.plegada ? ' fina' : ''}" data-act="tl-plegar-pista" data-id="${esc(n.id)}" style="top:${n2(n.y - d.yPistas)}px;height:${n.alto}px" title="${n.plegada ? 'Abrir' : 'Plegar'} la pista">${icoChico(n.plegada ? 'chevron-right' : 'chevron-down')}${esc(n.texto)}${cuenta}</button>`;
+        });
+      if (pistas.length) out.push(`<div class="lt-nombres-pistas" style="top:${d.yPistas}px;height:${d.altoVis}px">${pistas.join('')}</div>`);
       // Las filas de los carriles van en una caja que empieza donde empiezan los carriles (y recorta lo que sube).
       const lanes = [];
       const top = (y) => n2(y - d.yCarriles);
       for (const n of d.nombres.filter((x) => x.tipo !== 'pista')) {
         if (n.tipo === 'historia') {
-          lanes.push(`<div class="lt-nombre historia" style="top:${top(n.y)}px;height:${n.alto}px">${icoChico('book-open')}<b>${esc(n.texto)}</b></div>`);
+          // Con «Todas», ▾ pliega la historia a un carril resumen (3.8; se recuerda en ui.json).
+          const plegar = n.todas ? `<button type="button" class="lt-plegar-historia" data-act="tl-plegar-historia" data-historia="${esc(n.texto)}" title="${n.plegada ? 'Abrir' : 'Plegar'} ${esc(n.texto)}">${icoChico(n.plegada ? 'chevron-right' : 'chevron-down')}</button>` : '';
+          lanes.push(`<div class="lt-nombre historia" style="top:${top(n.y)}px;height:${n.alto}px">${plegar}${icoChico('book-open')}<b>${esc(n.texto)}</b></div>`);
           continue;
         }
         const guias = Array.from({ length: n.sangria }, (_, i) => `<span class="lt-guia-arbol" style="left:${12 + i * 14}px"></span>`).join('');
         const puntos = n.colores.map((c) => `<span class="lt-punto" style="background:${c}"></span>`).join('');
-        const hov = tl.hover && tl.hover.tipo === 'carril' && n.rutas.includes(tl.hover.id.split('|')[1]);
-        const actual = n.rutas.includes(tl.rutaActual);
-        lanes.push(`<div class="${cls('lt-nombre', 'ruta', hov && 'hover', n.propuesta && 'propuesta', actual && 'actual')}" data-lt="carril:${esc(n.historia)}|${esc(n.rutas.at(-1))}" style="top:${top(n.yLinea - 11)}px;padding-left:${10 + n.sangria * 14}px" title="${esc(n.completo)}${n.sinEventos ? ' · sin eventos' : ''}${n.propuesta ? ' · propuesta' : ''}">${guias}<span class="lt-puntos">${puntos}</span><span class="lt-nombre-txt">${esc(n.texto)}</span>${n.sinEventos ? '<span class="muted lt-sin">· sin eventos</span>' : ''}</div>`);
+        const hov = tl.hover && tl.hover.tipo === 'carril' && tl.hover.id.split('|')[0] === n.historia && n.rutas.includes(tl.hover.id.split('|')[1]);
+        const actual = n.rutas.includes(tl.rutaActual) && !n.resumen;
+        // Una fila del modo normal se arrastra para ordenar (3.7, como hoy).
+        const arrastra = !n.recta && !n.resumen ? ` data-fila-arrastre="${esc(n.historia)}|${n.fila}"` : '';
+        const enDrag = filaArrastre && filaArrastre.historia === n.historia && filaArrastre.fila === n.fila;
+        const dataLt = n.resumen ? '' : ` data-lt="carril:${esc(n.historia)}|${esc(n.rutas.at(-1))}"`;
+        lanes.push(`<div class="${cls('lt-nombre', 'ruta', hov && 'hover', n.propuesta && 'propuesta', actual && 'actual', n.resumen && 'resumen', arrastra && 'arrastrable', enDrag && 'arrastrando')}"${dataLt}${arrastra} style="top:${top(n.yLinea - 11 + (enDrag ? filaArrastre.dy : 0))}px;padding-left:${10 + n.sangria * 14}px" title="${esc(n.completo)}${n.sinEventos ? ' · sin eventos' : ''}${n.propuesta ? ' · propuesta' : ''}${arrastra ? ' · arrastra para ordenar' : ''}">${guias}<span class="lt-puntos">${puntos}</span><span class="lt-nombre-txt">${esc(n.texto)}</span>${n.sinEventos ? '<span class="muted lt-sin">· sin eventos</span>' : ''}</div>`);
       }
-      out.push(`<div class="lt-nombres-carriles" style="top:${d.yCarriles}px">${lanes.join('')}</div>`);
+      out.push(`<div class="lt-nombres-carriles" style="top:${d.yCarriles}px;height:${Math.max(0, d.yFinCarriles - d.yCarriles)}px">${lanes.join('')}</div>`);
       return out.join('');
     }
 
     // ── Flujo ──
 
     function encuadreFlujo(W) {
+      if (esVertical()) return encuadreFlujoV(W);
       const cols = columnasFlujo(historiaActual(), { porFecha: tl.preguntas[1] === 'b', ocultas: tl.ocultas });
       tl.flujo.anchoCol = Math.max(18, Math.min(260, (W - 40 - 152 - 90) / (cols.colFinales + 0.3)));
       tl.flujo.panX = 0;
@@ -2527,9 +3315,11 @@
         const x0 = d.X(g.col0) - 12;
         const x1 = d.X(g.col1) + itemW + 2;
         const y = d.Y(g.fila);
-        const top = y - d.altoFila / 2 + 4;
+        // Con texto, el nombre va arriba, como una pestaña, y el recuadro baja para no pisar los títulos.
+        const top = conTexto ? y - d.altoFila / 2 + 5 : y - d.altoFila / 2 + 4;
+        const alto = conTexto ? d.altoFila - 17 : d.altoFila - 8;
         if (x1 < -20 || x0 > W + 20) continue;
-        c.push(`<g class="${cls('lt-grupo', g.vacio && 'vacio')}"><rect x="${n2(x0)}" y="${n2(top)}" width="${n2(x1 - x0)}" height="${n2(d.altoFila - 8)}" rx="8"/>${conTexto || g.vacio ? `<text x="${n2(x0 + 8)}" y="${n2(top + 13)}">${esc(cortar(g.nombre, x1 - x0 - 14, 'chico'))}</text>` : ''}</g>`);
+        c.push(`<g class="${cls('lt-grupo', g.vacio && 'vacio')}"><rect x="${n2(x0)}" y="${n2(top)}" width="${n2(x1 - x0)}" height="${n2(alto)}" rx="8"/>${conTexto || g.vacio ? `<text x="${n2(x0 + 8)}" y="${n2(conTexto ? top - 4 : top + 13)}">${esc(cortar(g.nombre, x1 - x0 - 14, 'chico'))}</text>` : ''}</g>`);
       }
       // Globales: una franja de arriba abajo en su columna (3.7).
       for (const g of d.globales) {
@@ -2578,6 +3368,7 @@
       for (const s of d.compartidas) c.push(`<line class="lt-compartida" x1="${n2(s.x)}" x2="${n2(s.x)}" y1="${n2(s.y0)}" y2="${n2(s.y1)}"/>`);
       // Ítems.
       const vistos = new Set();
+      const resaltF = resaltadosFichas();
       for (const it of d.items) {
         if (it.x < -d.anchoCol || it.x > W + 40) continue;
         const ev = it.ev;
@@ -2589,7 +3380,8 @@
         }
         const estado = ESTADO_CLASE[ev.estado] || '';
         const s = it.forma === 'normal' ? met.nodo / 2 : met.nodoEstructura / 2;
-        c.push(`<g class="${cls('lt-n', it.forma, estado, hoverEv === ev.id && 'hover', tl.foco === ev.id && 'foco')}" data-lt="fitem:${esc(it.id)}" data-ev="${esc(ev.id)}" style="--c:${color}"><title>${esc(ev.nombre)}</title>${forma(it.forma === 'capitulo' ? 'normal' : it.forma, it.x, it.y, s, 'class="lt-forma"')}<circle class="lt-hit" cx="${n2(it.x)}" cy="${n2(it.y)}" r="10"/></g>`);
+        const nd = nodoDeEstilo(it, s);
+        c.push(`<g class="${cls('lt-n', it.forma, estado, hoverEv === ev.id && 'hover', tl.foco === ev.id && 'foco', resaltF && (resaltF.has(ev.id) ? 'resaltado' : 'atenuada'))}" data-lt="fitem:${esc(it.id)}" data-ev="${esc(ev.id)}" style="--c:${colorDeNodo(it, color)}"><title>${esc(ev.nombre)}</title>${forma(nd.forma, it.x, it.y, nd.s, 'class="lt-forma"')}${textoNodo(nd, it.x, it.y)}<circle class="lt-hit" cx="${n2(it.x)}" cy="${n2(it.y)}" r="10"/></g>`);
         // El nombre una sola vez por evento (una compartida o un global, en el carril de más arriba).
         if (vistos.has(ev.id)) continue;
         vistos.add(ev.id);
@@ -2675,17 +3467,980 @@
         const pth = Math.abs(yc - l.y) < 2 ? `M${n2(x0)},${n2(l.y)} H${n2(f.x)}` : `M${n2(x0)},${n2(l.y)} H${n2(xm - 8)} Q${n2(xm)},${n2(l.y)} ${n2(xm)},${n2(l.y + dir * 8)} V${n2(yc - dir * 8)} Q${n2(xm)},${n2(yc)} ${n2(xm + 8)},${n2(yc)} H${n2(f.x)}`;
         return `<path class="lt-carril" d="${pth}" style="stroke:${f.color}"/>`;
       });
+      out.push(htmlMenu(d, W), htmlDialogo(W));
       return `<svg class="lt-svg-encima" width="${W}" height="${d.alto + 40}" xmlns="http://www.w3.org/2000/svg">${lineas.join('')}</svg><div class="lt-capa">${out.join('')}</div>`;
     }
 
     function nombresFlujo(d) {
       const out = [`<div class="lt-nombre-regla" style="height:${met.regla}px"><span class="muted">Flujo</span> ${esc(d.historia)}</div>`];
-      const lanes = d.nombres.map((n) => `<div class="lt-nombre ruta" style="top:${n2(n.y - 11 - met.regla)}px;padding-left:8px"><span class="lt-puntos"><span class="lt-punto" style="background:${n.color}"></span></span><span class="lt-nombre-txt">${esc(n.nombre)}</span></div>`);
+      // Las rutas que comparten fila (la primera opción sigue en la de su madre) van juntas, como en la Cronológica.
+      const filas = new Map();
+      for (const n of d.nombres) {
+        if (!filas.has(n.fila)) filas.set(n.fila, []);
+        filas.get(n.fila).push(n);
+      }
+      const lanes = [...filas.values()].map((ns) => {
+        const texto = ns.length > 2 ? `${ns[0].nombre} › … › ${ns.at(-1).nombre}` : ns.map((n) => n.nombre).join(' › ');
+        const puntos = ns.map((n) => `<span class="lt-punto" style="background:${n.color}"></span>`).join('');
+        return `<div class="lt-nombre ruta" style="top:${n2(ns[0].y - 11 - met.regla)}px;padding-left:8px" title="${esc(ns.map((n) => n.nombre).join(' › '))}"><span class="lt-puntos">${puntos}</span><span class="lt-nombre-txt">${esc(texto)}</span></div>`;
+      });
       out.push(`<div class="lt-nombres-carriles" style="top:${met.regla}px">${lanes.join('')}</div>`);
       return out.join('');
     }
 
+    // ── Vertical (3.3): la orientación de cada vista, no una vista aparte ───────────────────────────────────────────────
+    // El modelo es el mismo; el dibujo lo lee con x↔y: el tiempo (o el orden) baja, los carriles son columnas con sus
+    // nombres en una fila fija arriba, los títulos van a la derecha del nodo, las pistas pasan a la izquierda y la regla a
+    // la derecha (con el minimapa). Las pistas y la regla se dibujan con el mismo código, girado 90°.
+
+    const esVertical = () => tl.orientacion === 'v';
+    // La Infografía de fábrica (3.11): el Flujo vertical con «las demás: ocultar»; una sola línea con tarjetas grandes.
+    const esInfografia = () => tl.vista === 'flujo' && esVertical() && tl.lasDemas === 'ocultar';
+    const altoCabV = () => met.colCabecera + (tl.historia === 'todas' && tl.vista === 'crono' ? 18 : 0);
+    const anchoColV = (nivel) => ({ panorama: Math.round(met.colAncho * 0.4), estructura: Math.round(met.colAncho * 0.7), titulos: met.colAncho, tarjetas: met.tarjetaAncho + 3 * met.tarjetaGap + met.nodo })[nivel];
+    // Los títulos de un carril vertical ocupan, a lo largo del tiempo, solo lo que mide su línea de texto.
+    const medirV = (medir) => (t, estilo) => (estilo === 'titulo' || estilo === 'fuerte' ? met.filaRotulo - 4 : medir(t, estilo));
+
+    // La Cronológica en vertical: el mismo modelo con el eje del tiempo a lo alto del lienzo y los carriles, columnas.
+    function modeloCronoV(W, H) {
+      const p = api.proyecto();
+      const ixx = indiceActual();
+      const Rz = met.regla + (tl.mostrar.minimapa ? met.minimapa : 0);
+      const Hn = altoCabV();
+      const Th = H - Hn;
+      if (tl.crono.pxPorDia === null) encuadreInicial(Th);
+      const metV = { ...met, medir: medirV(met.medir), filasTitulos: 1, filasTarjetas: 1, tarjetaAncho: met.tarjetaAlto + met.tarjetaGap, minRotulo: 0 };
+      const d = disponerCrono(p, ixx, { ...estCrono(Th, W - Rz), panY: 0 }, metV);
+      const Lz = d.altoPistas ? d.altoPistas + 6 : 0;
+      const cw = anchoColV(d.nivel);
+      // Cada línea de carril, en su columna (con un hueco entre historias); lo que queda entre dos se reparte.
+      const ys = [...d.lineas.map((l) => l.y), ...d.avisos.map((a) => a.y), ...d.items.map((i) => i.y)].filter(Number.isFinite).sort((a, b) => a - b);
+      const anclas = ys.filter((y, i) => i === 0 || y - ys[i - 1] > 0.5);
+      const hueco = d.cabeceras.slice(1).map((c) => c.y);
+      const colAncla = anclas.map((y, i) => i + 0.35 * hueco.filter((hy) => hy <= y).length);
+      const colF = (y) => {
+        if (!anclas.length || y <= anclas[0]) return colAncla[0] || 0;
+        for (let i = 1; i < anclas.length; i++) {
+          if (y <= anclas[i] + 0.01) return colAncla[i - 1] + ((y - anclas[i - 1]) / (anclas[i] - anclas[i - 1])) * (colAncla[i] - colAncla[i - 1]);
+        }
+        return colAncla.at(-1);
+      };
+      const total = ((colAncla.at(-1) || 0) + 1) * cw;
+      const panX = Math.max(0, Math.min(tl.vert.panX, Math.max(0, total - (W - Rz - Lz))));
+      tl.vert.panX = panX;
+      tl.crono.panY = 0;
+      tl.panPistas = d.panPistas;
+      const off = 16;
+      return { d, Hn, Th, Lz, Rz, xr: W - Rz, cw, off, total, panX, cx: (y) => Lz + colF(y) * cw + off - panX };
+    }
+
+    function svgCronoV(g, W, H) {
+      const { d, Hn, Th, Lz, xr, cw, cx, off } = g;
+      const cal = calendario(indiceActual().eje);
+      const T = (x) => n2(Hn + x);
+      const out = [];
+      const mark = resaltados(d);
+      const hoverEv = tl.hover && tl.hover.tipo === 'item' ? tl.hover.id : null;
+      const hoverRuta = tl.hover && tl.hover.tipo === 'carril' ? tl.hover.id : null;
+      const escritura = vecinosDeEscritura(hoverEv);
+      const resalt = resaltadosFichas();
+      out.push(`<svg class="lt-svg vertical" width="${W}" height="${H}" viewBox="0 0 ${W} ${H}" xmlns="http://www.w3.org/2000/svg">`);
+      out.push(`<defs><clipPath id="lt-clip-carriles"><rect x="${Lz}" y="${Hn}" width="${Math.max(0, xr - Lz)}" height="${Th}"/></clipPath><clipPath id="lt-clip-cab"><rect x="${Lz}" y="0" width="${Math.max(0, xr - Lz)}" height="${Hn}"/></clipPath><clipPath id="lt-clip-pistas"><rect x="0" y="${d.yPistas}" width="${Th}" height="${Math.max(0, d.altoVis)}"/></clipPath></defs>`);
+      out.push(`<rect class="lt-fondo" x="0" y="0" width="${W}" height="${H}"/>`);
+      // Fondo de eras: bandas a lo ancho de los carriles.
+      (estilo().eraBackground === false ? [] : d.erasFondo).forEach((e, i) => {
+        const t0 = Math.max(-10, e.x0);
+        const t1 = Math.min(Th + 10, e.x1 === null ? e.x0 + 2 : e.x1);
+        if (t1 > t0) out.push(`<rect class="lt-era-fondo ${i % 2 ? 'b' : 'a'}" x="${Lz}" y="${T(t0)}" width="${Math.max(0, xr - Lz)}" height="${n2(t1 - t0)}"/>`);
+      });
+      // Zona de contexto, a la izquierda: «Vigente» junto a los carriles y las pistas hacia afuera (giradas 90°).
+      if (d.altoPistas) {
+        out.push(`<g transform="translate(${d.altoPistas + d.altoArriba},${Hn}) rotate(90)">${d.altoVigente ? svgVigente(d, Th) : ''}<g clip-path="url(#lt-clip-pistas)">${svgPistas(d, Th)}</g></g>`);
+        out.push(`<line class="lt-sep firme" x1="${Lz - 3}" x2="${Lz - 3}" y1="${Hn}" y2="${H}"/>`);
+      }
+      // Carriles.
+      const c = [];
+      for (const cab of d.cabeceras) if (cab.inicio !== null) c.push(`<line class="lt-guia inicio" x1="${Lz}" x2="${xr}" y1="${T(cab.inicio)}" y2="${T(cab.inicio)}"/><g class="lt-bandera" transform="translate(${Lz + 6},${T(cab.inicio)})"><title>Inicio de ${esc(cab.historia)}</title><path d="M0,-7 H14 L11,-2 L14,3 H0 Z"/></g>`);
+      const ult = ultimaFecha();
+      if (ult !== null) c.push(`<line class="lt-guia ultima" x1="${Lz}" x2="${xr}" y1="${T(d.X(ult))}" y2="${T(d.X(ult))}"/>`);
+      for (const gl of d.globales) c.push(`<line class="lt-global" x1="${n2(cx(gl.y0))}" x2="${n2(cx(gl.y1))}" y1="${T(gl.x)}" y2="${T(gl.x)}"/>`);
+      for (const s of d.compartidas) c.push(`<line class="lt-compartida" x1="${n2(cx(s.y0))}" x2="${n2(cx(s.y1))}" y1="${T(s.x)}" y2="${T(s.x)}"/>`);
+      if (tl.medidor) {
+        const ta = d.X(Math.min(tl.medidor.a, tl.medidor.b));
+        const tb = d.X(Math.max(tl.medidor.a, tl.medidor.b));
+        c.push(`<rect class="lt-medidor" x="${Lz}" y="${T(ta)}" width="${Math.max(0, xr - Lz)}" height="${n2(Math.max(1, tb - ta))}"/><line class="lt-medidor-borde" x1="${Lz}" x2="${xr}" y1="${T(ta)}" y2="${T(ta)}"/><line class="lt-medidor-borde" x1="${Lz}" x2="${xr}" y1="${T(tb)}" y2="${T(tb)}"/>`);
+      }
+      for (const l of d.lineas) {
+        const k = cls('lt-carril', l.nivel > 1 && 'sub', l.actual && 'actual', l.espera && 'espera', l.propuesta && 'propuesta', l.atenuada && 'atenuada', l.sinEventos && 'vacia', l.resumen && 'resumen', l.trazo && l.trazo !== 'solida' && !l.espera && `trazo-${l.trazo}`, hoverRuta === `${l.historia}|${l.ruta}` && 'resaltada');
+        c.push(`<line class="${k}" data-lt="carril:${esc(l.historia)}|${esc(l.ruta)}" x1="${n2(cx(l.y))}" x2="${n2(cx(l.y))}" y1="${T(l.x0)}" y2="${T(l.x1)}" style="stroke:${l.color}"/>`);
+      }
+      // Muñones: bajan por el carril y doblan a la derecha, con su nombre.
+      for (const m of d.munones) {
+        const x = cx(m.y);
+        const t = Hn + m.x;
+        const tt = t + (m.nivelPila + 1) * met.filaRotulo;
+        c.push(`<g class="${cls('lt-munon', m.tipo)}" data-lt="munon:${esc(m.historia)}|${esc(m.ruta)}|${m.tipo}"><title>${esc(m.tipo === 'oculta' ? `${m.nombre}: clic para mostrarla` : `Clic: ver la historia por ${m.nombre.slice(2)}`)}</title><path class="lt-munon-linea" d="M${n2(x)},${n2(t)} V${n2(tt - met.codo)} Q${n2(x)},${n2(tt)} ${n2(x + met.codo)},${n2(tt)} H${n2(x + 3 * met.codo)}" style="stroke:${m.color}"/><text class="lt-munon-txt" x="${n2(x + 3.5 * met.codo)}" y="${n2(tt + 4)}">${esc(cortar(m.nombre, cw - 4 * met.codo - 6, 'chico'))}</text><rect class="lt-hit" x="${n2(x - 4)}" y="${n2(t)}" width="${n2(cw - 6)}" height="${n2(tt - t + 9)}"/></g>`);
+      }
+      // Troncos y codos: lo que en horizontal sube o baja, aquí va de lado.
+      for (const k of d.codos) {
+        const a = cx(k.y0);
+        const b = cx(k.y1);
+        const dir = b > a ? 1 : -1;
+        const r = Math.min(k.r, Math.abs(b - a) / 2 || k.r);
+        const at = k.atenuada ? ' atenuada' : '';
+        if (k.tipo === 'separa') {
+          c.push(`<path class="lt-tronco${at}" d="M${n2(a)},${T(k.x)} H${n2(b - dir * r)}" style="stroke:${k.colorMadre}"/>`);
+          c.push(`<path class="lt-codo${at}" d="M${n2(b - dir * r)},${T(k.x)} Q${n2(b)},${T(k.x)} ${n2(b)},${n2(Hn + k.x + r)}" style="stroke:${k.color}"/>`);
+        } else {
+          c.push(`<path class="lt-codo${at}" d="M${n2(a)},${n2(Hn + k.x - r)} Q${n2(a)},${T(k.x)} ${n2(a + dir * r)},${T(k.x)} H${n2(b)}" style="stroke:${k.color}"/>`);
+        }
+      }
+      // Nodos, paradas y títulos (a la derecha del nodo).
+      const capaNodos = [];
+      const capaRotulos = [];
+      for (const it of d.items) {
+        if (it.enRacimo) continue;
+        const ev = it.ev;
+        const h = histDe(it.historia);
+        const r = h.rutas.get(it.ruta);
+        const color = it.forma === 'global' ? 'var(--color-lt-global)' : it.forma === 'contexto' ? 'var(--color-lt-context)' : r ? r.color : 'var(--color-route-main)';
+        const estado = ESTADO_CLASE[ev.estado] || '';
+        const atenuado = (tl.lasDemas === 'atenuar' && !it.enActual) || (resalt && !resalt.has(ev.id));
+        const hov = hoverEv === ev.id;
+        const k = cls('lt-n', it.forma, it.suelta && 'suelta', estado, atenuado && 'atenuada', hov && 'hover', (mark.has(ev.id) || (resalt && resalt.has(ev.id))) && 'resaltado', escritura.has(ev.id) && 'escritura', tl.foco === ev.id && 'foco', it.destacado && 'destacado', ev.obsoleta && 'obsoleta', tl.previa === ev.id && 'abierto');
+        const px = cx(it.y);
+        const py = Hn + it.x;
+        for (const xp of it.paradas) {
+          if (conectorVisible()) capaNodos.push(`<line class="lt-conector${claseConector()}" x1="${n2(px)}" x2="${n2(px)}" y1="${n2(py)}" y2="${n2(Hn + xp)}" style="stroke:${color}"/>`);
+          capaNodos.push(`<circle class="lt-parada" cx="${n2(px)}" cy="${n2(Hn + xp)}" r="${met.nodo * 0.32}" style="stroke:${color}"/>`);
+        }
+        if (it.forma === 'contexto' && it.x1 !== null && it.x1 !== undefined) capaNodos.push(`<line class="lt-ctx-barra" x1="${n2(px + 5)}" x2="${n2(px + 5)}" y1="${n2(py)}" y2="${n2(Math.min(Hn + it.x1, H + 20))}"/>`);
+        const s = it.estructural ? met.nodoEstructura / 2 : it.suelta ? met.nodo * 0.28 : met.nodo / 2;
+        const nd = nodoDeEstilo(it, s);
+        capaNodos.push(`<g class="${k}" data-lt="item:${esc(it.clave)}" data-ev="${esc(ev.id)}" style="--c:${colorDeNodo(it, color)}"><title>${esc(ev.nombre)}</title>${forma(nd.forma, px, py, nd.s + (hov ? 1.5 : 0), 'class="lt-forma"')}${textoNodo(nd, px, py)}<circle class="lt-hit" cx="${n2(px)}" cy="${n2(py)}" r="${Math.max(9, nd.s + 4)}"/></g>`);
+        if (ev.obsoleta) capaRotulos.push(`<text class="lt-aviso" x="${n2(px - 16)}" y="${n2(py + 4)}">⚠</text>`);
+        if (it.rotulo && d.nivel !== 'tarjetas') {
+          const tx = px + it.radio + 6;
+          const texto = cortar(it.nombre + (ev.estado === 'unconfirmed' ? ' ?' : ''), Math.max(20, px - off + cw - tx - 6), it.estructural ? 'fuerte' : 'titulo');
+          capaRotulos.push(`<text class="${cls('lt-rot', it.estructural && 'estructural', it.suelta && 'suelta', estado, atenuado && 'atenuada', hov && 'hover', it.forma === 'contexto' && 'contexto')}" data-lt="item:${esc(it.clave)}" x="${n2(tx)}" y="${n2(py + 4)}">${esc(texto)}</text>`);
+        }
+      }
+      for (const rc of d.racimos) {
+        const tramo = rc.desde !== null && rc.hasta !== null ? rangoCorto(rc.desde, rc.hasta, cal.codigo) : '';
+        const conTramo = met.medir(`${rc.items.length} · ${tramo}`, 'chico') + 14 <= cw - 8;
+        const texto = conTramo ? `${rc.items.length} · ${tramo}` : String(rc.items.length);
+        const ancho = Math.max(22, met.medir(texto, 'chico') + 14);
+        const hov = tl.hover && tl.hover.tipo === 'racimo' && tl.hover.id === `${rc.historia}|${rc.id}`;
+        const rx = cx(rc.y);
+        const ry = Hn + (rc.x0 + rc.x1) / 2;
+        capaRotulos.push(`<g class="${cls('lt-racimo', hov && 'hover')}" data-lt="racimo:${esc(rc.historia)}|${esc(rc.id)}"><rect x="${n2(rx - ancho / 2)}" y="${n2(ry - 8)}" width="${n2(ancho)}" height="16" rx="8"/><text x="${n2(rx)}" y="${n2(ry + 4)}">${esc(texto)}</text></g>`);
+      }
+      c.push(capaNodos.join(''), capaRotulos.join(''));
+      if (tl.hover && tl.hover.tipo === 'ctx') {
+        const e = d.pistas.flatMap((pp) => pp.elementos).find((x) => x.id === tl.hover.id) || d.erasFondo.find((x) => x.id === tl.hover.id && x.x0 >= 0);
+        if (e) c.push(`<line class="lt-guia-ctx" x1="${Lz}" x2="${xr}" y1="${T(e.x0)}" y2="${T(e.x0)}"/>`);
+      }
+      // Lo que queda fuera de la vista, en el borde de arriba y de abajo de cada carril.
+      for (const k of d.contadores) {
+        const x = cx(k.y);
+        if (k.izq) {
+          const w = met.medir(`▲ ${k.izq}`, 'chico') + 12;
+          c.push(`<g class="lt-borde" data-lt="borde:izq:${esc(k.historia)}|${k.fila}"><title>${k.izq} más antes en este carril: clic para ir al siguiente</title><rect x="${n2(x - w / 2)}" y="${Hn + 4}" width="${w}" height="18" rx="9"/><text x="${n2(x - w / 2 + 6)}" y="${Hn + 17}">▲ ${k.izq}</text></g>`);
+        }
+        if (k.der) {
+          const w = met.medir(`▼ ${k.der}`, 'chico') + 12;
+          c.push(`<g class="lt-borde" data-lt="borde:der:${esc(k.historia)}|${k.fila}"><title>${k.der} más después en este carril: clic para ir al siguiente</title><rect x="${n2(x - w / 2)}" y="${H - 24}" width="${w}" height="18" rx="9"/><text x="${n2(x - w / 2 + 6)}" y="${H - 11}">▼ ${k.der}</text></g>`);
+        }
+      }
+      out.push(`<g clip-path="url(#lt-clip-carriles)">${c.join('')}</g>`);
+      // Cortes de tiempo muerto: una separación a lo ancho, con ≈ en la regla.
+      for (const k of d.cortes) {
+        if (k.x1 < -5 || k.x0 > Th + 5) continue;
+        const dur = duracion(k.desde, k.hasta, cal.codigo);
+        const zig = (t, xa, xb) => {
+          let pth = `M${xa},${T(t)}`;
+          for (let xx = xa, i = 0; xx < xb; xx += 6, i++) pth += ` L${Math.min(xx + 6, xb)},${n2(Hn + t + (i % 2 ? -3 : 3))}`;
+          return pth;
+        };
+        out.push(`<g class="lt-corte"><title>≈ ${esc(dur.texto.replace(/ · .*$/, ''))} sin nada</title><rect x="0" y="${n2(Hn + k.x0 + 3)}" width="${xr}" height="${n2(Math.max(0, k.x1 - k.x0 - 6))}"/><path d="${zig(k.x0 + 3, 0, xr)}"/><path d="${zig(k.x1 - 3, 0, xr)}"/></g>`);
+      }
+      // Regla a la derecha (con el minimapa afuera): el mismo dibujo, girado.
+      out.push(`<g transform="translate(${W - (tl.mostrar.minimapa ? met.minimapa : 0)},${Hn}) rotate(90)">${svgRegla(d, Th, cal)}</g>`);
+      if (tl.mostrar.minimapa) out.push(`<g transform="translate(${W + met.regla},${Hn}) rotate(90)">${svgMinimapa(d, Th, cal)}</g>`);
+      if (tl.cursor !== null && tl.cursor >= 0 && tl.cursor <= Th) {
+        const absC = d.map.deU(tl.cursor + d.u0);
+        const texto = textoFecha(absC, cal.codigo, { hora: d.regla && d.regla.unidad === 'hora', largo: false });
+        const w = met.medir(texto, 'chico') + 14;
+        out.push(`<g class="lt-cursor"><line x1="${Lz}" x2="${xr}" y1="${T(tl.cursor)}" y2="${T(tl.cursor)}"/><rect x="${n2(xr - w - 4)}" y="${n2(Hn + tl.cursor - 20)}" width="${n2(w)}" height="18" rx="4"/><text x="${n2(xr - w + 3)}" y="${n2(Hn + tl.cursor - 7)}">${esc(texto)}</text></g>`);
+      }
+      // La fila fija de nombres, arriba: cada carril en su columna.
+      const cab = [`<rect class="lt-cabecera-fila" x="${Lz}" y="0" width="${Math.max(0, xr - Lz)}" height="${Hn}"/>`];
+      const fila2 = Hn - 17;
+      for (const n of d.nombres.filter((x) => x.tipo === 'ruta')) {
+        const x = cx(n.yLinea);
+        const actual = n.rutas.includes(tl.rutaActual) && !n.resumen;
+        const hov = tl.hover && tl.hover.tipo === 'carril' && tl.hover.id.split('|')[0] === n.historia && n.rutas.includes(tl.hover.id.split('|')[1]);
+        const puntos = n.colores.slice(0, 3).map((col, i) => `<circle cx="${n2(x - off + 10 + i * 8)}" cy="${fila2}" r="3.5" style="fill:${col}"/>`).join('');
+        const tx = x - off + 7 + Math.min(3, n.colores.length) * 8 + 2;
+        const dataLt = n.resumen ? '' : ` data-lt="carril:${esc(n.historia)}|${esc(n.rutas.at(-1))}"`;
+        cab.push(`<g class="${cls('lt-nombre-v', actual && 'actual', hov && 'hover', n.propuesta && 'propuesta', n.resumen && 'resumen')}"${dataLt}><title>${esc(n.completo)}${n.sinEventos ? ' · sin eventos' : ''}${n.propuesta ? ' · propuesta' : ''}</title>${puntos}<text x="${n2(tx)}" y="${fila2 + 4}">${esc(cortar(n.texto, cw - (tx - (x - off)) - 6, actual ? 'fuerte' : 'titulo'))}</text></g>`);
+      }
+      for (const n of tl.historia === 'todas' ? d.nombres.filter((x) => x.tipo === 'historia') : []) {
+        const x = cx(n.y) - off + 4;
+        const plegar = n.todas ? `<g class="lt-plegar-v" data-act="tl-plegar-historia" data-historia="${esc(n.texto)}"><title>${n.plegada ? 'Abrir' : 'Plegar'} ${esc(n.texto)}</title><text x="${n2(x)}" y="13">${n.plegada ? '▸' : '▾'}</text></g>` : '';
+        cab.push(`${plegar}<text class="lt-historia-v" x="${n2(x + (n.todas ? 13 : 0))}" y="13">${esc(cortar(n.texto, 3 * cw - 20, 'fuerte'))}</text>`);
+      }
+      out.push(`<g clip-path="url(#lt-clip-cab)">${cab.join('')}</g>`);
+      out.push(`<line class="lt-sep" x1="0" x2="${xr}" y1="${Hn}" y2="${Hn}"/>`);
+      out.push(`<text class="lt-eje-v" x="6" y="14">Eje · ${esc(cortar(cal.nombre, Math.max(20, Lz - 12), 'chico'))}</text>`);
+      // Las pistas se pliegan desde su inicial, arriba de cada banda (no hay columna de nombres).
+      for (const n of d.nombres.filter((x) => x.tipo === 'pista')) {
+        const xa = d.altoPistas + d.altoArriba - n.y - n.alto / 2;
+        if (xa < 4 || xa > Lz - 4) continue;
+        out.push(`<g class="lt-pista-ini" data-act="tl-plegar-pista" data-id="${esc(n.id)}"><title>${esc(n.texto)} · ${n.plegada ? 'abrir' : 'plegar'} la pista</title><text x="${n2(xa)}" y="${Hn - 8}" text-anchor="middle">${esc(n.texto[0])}</text></g>`);
+      }
+      if (tl.medidor) out.push(svgMedidorTextoV(g));
+      out.push('</svg>');
+      return out.join('');
+    }
+
+    // El texto del medidor en vertical: la distancia entre sus dos fechas, a la izquierda de los carriles.
+    function svgMedidorTextoV(g) {
+      const { d, Hn, Lz } = g;
+      const cal = calendario(indiceActual().eje);
+      const a = Math.min(tl.medidor.a, tl.medidor.b);
+      const b = Math.max(tl.medidor.a, tl.medidor.b);
+      const texto = duracion(a, b, cal.codigo).texto;
+      const w = met.medir(texto, 'chico') + 16;
+      const ty = Hn + (d.X(a) + d.X(b)) / 2;
+      return `<g class="lt-medidor-txt"><rect x="${Lz + 6}" y="${n2(ty - 10)}" width="${n2(w)}" height="20" rx="4"/><text x="${Lz + 14}" y="${n2(ty + 4)}">${esc(texto)}</text></g>`;
+    }
+
+    function capaCronoV(g, W) {
+      const { d, Hn, xr, cx } = g;
+      const out = [];
+      const cal = calendario(indiceActual().eje);
+      if (d.nivel === 'tarjetas') {
+        for (const it of d.items) {
+          if (!it.tarjeta || it.enRacimo) continue;
+          const top = Hn + it.tarjeta.x0 - 8;
+          if (top > Hn + g.Th + 40 || top + met.tarjetaAlto < Hn - 40) continue;
+          out.push(htmlTarjeta(it, { left: cx(it.y) + it.radio + 8, top, ancho: met.tarjetaAncho, alto: met.tarjetaAlto, cal, h: histDe(it.historia), recorte: top < Hn ? Hn - top : 0 }));
+        }
+      }
+      // Las ventanitas se acomodan con las mismas funciones de la horizontal, con el evento ya girado.
+      const girado = (it) => ({ ...it, x: cx(it.y) - 14, y: Hn + it.x });
+      const flotaId = tl.hover && tl.hover.tipo === 'item' ? tl.hover.id : tl.foco;
+      if (flotaId && d.nivel !== 'tarjetas' && !tl.previa && !tl.menu) {
+        const it = d.items.find((x) => x.ev.id === flotaId && x.forma !== 'contexto');
+        if (it && it.x >= -10 && it.x <= g.Th + 10) out.push(htmlFlotante(girado(it), { yCarriles: Hn }, xr, cal, histDe(it.historia)));
+      }
+      if (tl.previa) {
+        const it = d.items.find((x) => x.ev.id === tl.previa);
+        if (it) out.push(htmlPrevia(it.ev, cx(it.y), Hn + it.x, xr, cal, histDe(it.historia)));
+      }
+      if (tl.hover && tl.hover.tipo === 'racimo') {
+        const rc = d.racimos.find((x) => `${x.historia}|${x.id}` === tl.hover.id);
+        if (rc) out.push(htmlRacimo({ ...rc, x0: cx(rc.y), x1: cx(rc.y), y: Hn + (rc.x0 + rc.x1) / 2 }, xr, cal));
+      }
+      for (const a of d.avisos || []) {
+        out.push(`<div class="lt-aviso-bloque vertical" style="left:${n2(cx(a.y) - g.off + 4)}px;top:${Hn + 12}px;width:${g.cw - 8}px"><span>${esc(a.texto)}</span>${a.accion ? `<button type="button" class="small ghost" data-act="tl-ver-eje" data-valor="${esc(a.cal)}">${esc(a.accion)} ›</button>` : ''}</div>`);
+      }
+      out.push(htmlMenu(d, W), htmlDialogo(W));
+      return `<div class="lt-capa">${out.join('')}</div>`;
+    }
+
+    // ── El Flujo en vertical: el orden baja y los carriles son columnas ──
+
+    const nivelFlujoV = () => {
+      const f = tl.flujo.anchoCol;
+      const n = tl.detalle !== 'auto' ? tl.detalle : f >= met.tarjetaAlto + 24 ? 'tarjetas' : f >= 46 ? 'titulos' : f >= 22 ? 'estructura' : 'panorama';
+      const max = DETALLE_MAX[estilo().detail];
+      return max && NIVELES.indexOf(n) > NIVELES.indexOf(max) ? max : n;
+    };
+    const anchoColFlujoV = (nivel) => ({ panorama: 34, estructura: 74, titulos: met.colAncho + 12, tarjetas: met.tarjetaAncho + 36 })[nivel];
+
+    function encuadreFlujoV(Th) {
+      const cols = columnasFlujo(historiaActual(), { porFecha: tl.preguntas[1] === 'b', ocultas: tl.ocultas });
+      tl.flujo.anchoCol = Math.max(14, Math.min(200, (Th - 40 - 150 - 60) / (cols.colFinales + 0.3)));
+      tl.flujo.panX = 0;
+      tl.flujo.panY = 0;
+      tl.vert.panX = 0;
+    }
+
+    function modeloFlujoV(W, H) {
+      const Hn = met.colCabecera + 22;
+      const Rz = 58;
+      const Th = H - Hn;
+      if (tl.flujo.anchoCol === null) {
+        encuadreFlujoV(Th);
+        // Al abrir, en Títulos (se lee); «Todo» lo encuadra entero.
+        tl.flujo.anchoCol = Math.max(52, tl.flujo.anchoCol);
+      }
+      const nivel = nivelFlujoV();
+      const d = disponerFlujo(api.proyecto(), indiceActual(), { historia: tl.historia, anchoCol: tl.flujo.anchoCol, panX: tl.flujo.panX, panY: 0, ancho: Th, alto: W, detalle: nivel, detalleMax: DETALLE_MAX[estilo().detail] || null, preguntas: tl.preguntas, ocultas: tl.ocultas }, met);
+      const cw = anchoColFlujoV(nivel);
+      const nCols = d.filas.max - d.filas.min + 1;
+      const total = nCols * cw;
+      const panX = Math.max(0, Math.min(tl.vert.panX, Math.max(0, total - (W - Rz))));
+      tl.vert.panX = panX;
+      const xr = W - Rz;
+      const off = 18;
+      const cx = (f) => (f - d.filas.min) * cw + off - panX;
+      // El eje de los carriles de `d` (y) pasa a fila (f) y de ahí a columna.
+      const cxY = (y) => cx((y - d.Y(0)) / d.altoFila);
+      return { d, Hn, Th, Rz, xr, cw, off, nivel, total, panX, cx, cxY, Lz: 0 };
+    }
+
+    function svgFlujoV(g, W, H) {
+      const { d, Hn, Th, xr, cw, cx, cxY, off } = g;
+      const h = historiaActual();
+      const cal = calendario(indiceActual().eje);
+      const T = (x) => n2(Hn + x);
+      const nivel = d.nivel;
+      const conTexto = nivel === 'titulos' || nivel === 'tarjetas';
+      const hoverEv = tl.hover && tl.hover.tipo === 'item' ? tl.hover.id : null;
+      const out = [`<svg class="lt-svg flujo vertical" width="${W}" height="${H}" viewBox="0 0 ${W} ${H}" xmlns="http://www.w3.org/2000/svg"><defs><clipPath id="lt-clip-carriles"><rect x="0" y="${Hn}" width="${W}" height="${Th}"/></clipPath><clipPath id="lt-clip-cab"><rect x="0" y="0" width="${xr}" height="${Hn}"/></clipPath></defs><rect class="lt-fondo" x="0" y="0" width="${W}" height="${H}"/>`];
+      const anioBase = h.inicio !== null ? deAbs(h.inicio, cal.codigo).a : null;
+      const conAnio = (a) => deAbs(a, cal.codigo).a !== anioBase;
+      const c = [];
+      // Grupos por capítulo: un recuadro a lo alto de la columna, con su nombre arriba.
+      for (const gr of d.grupos) {
+        const x = cx(gr.fila);
+        const t0 = d.X(gr.col0) - 12;
+        const t1 = d.X(gr.col1) + d.anchoCol - 8;
+        if (Hn + t1 < Hn - 20 || Hn + t0 > H + 20) continue;
+        c.push(`<g class="${cls('lt-grupo', gr.vacio && 'vacio')}"><rect x="${n2(x - off + 4)}" y="${T(t0)}" width="${n2(cw - 8)}" height="${n2(t1 - t0)}" rx="8"/>${conTexto || gr.vacio ? `<text x="${n2(x - off + 12)}" y="${n2(Hn + t0 + 12)}">${esc(cortar(gr.nombre, cw - 24, 'chico'))}</text>` : ''}</g>`);
+      }
+      for (const gl of d.globales) {
+        c.push(`<rect class="lt-global-franja" x="${n2(cx(gl.y0 === undefined ? 0 : (gl.y0 - d.Y(0)) / d.altoFila) - 14)}" y="${T(gl.x - 10)}" width="${n2(cx((gl.y1 - d.Y(0)) / d.altoFila) - cx((gl.y0 - d.Y(0)) / d.altoFila) + 28)}" height="20" rx="10"/>`);
+        if (conTexto) c.push(`<text class="lt-cab-global" x="${n2(cx((gl.y0 - d.Y(0)) / d.altoFila) - 8)}" y="${T(gl.x - 14)}" text-anchor="end">✦ ${esc(gl.ev.nombre)}</text>`);
+      }
+      // Carriles, con la espera tenue (pregunta 13).
+      for (const l of d.lineas) {
+        const x = cxY(l.y);
+        const partes = [];
+        let cur = l.x0;
+        for (const [e0, e1] of l.espera) {
+          if (e0 > cur) partes.push([cur, e0, false]);
+          partes.push([e0, e1, true]);
+          cur = e1;
+        }
+        if (l.x1 > cur) partes.push([cur, l.x1, false]);
+        for (const [a, b, esp] of partes) {
+          if (esp && tl.preguntas[13] === 'b') continue;
+          c.push(`<line class="${cls('lt-carril', esp && 'espera', l.propuesta && 'propuesta', l.sinEventos && 'vacia')}" x1="${n2(x)}" x2="${n2(x)}" y1="${T(a)}" y2="${T(b)}" style="stroke:${l.color}"/>`);
+        }
+      }
+      // Opciones y uniones: líneas con ángulo recto y esquinas redondeadas.
+      const R = 8;
+      for (const k of d.conexiones) {
+        if (k.tipo === 'opcion') {
+          const caja = cajaDecisionV(g, k.desde, h);
+          const op = caja.opciones.find((o) => o.ruta === k.ruta);
+          if (!op) continue;
+          const xd = cxY(k.y);
+          const xa = xd >= caja.xc ? caja.x1 : caja.x0;
+          if (Math.abs(xd - caja.xc) < 2) continue;
+          const dir = xd > xa ? 1 : -1;
+          const tb = Hn + (k.xDestino !== null ? k.xDestino - 8 : k.desde.x + d.anchoCol);
+          c.push(`<path class="lt-opcion-linea" d="M${n2(xa)},${n2(op.y)} H${n2(xd - dir * R)} Q${n2(xd)},${n2(op.y)} ${n2(xd)},${n2(op.y + R)} V${n2(Math.max(op.y + R, tb))}" style="stroke:${k.color}"/>`);
+        } else {
+          const xs = cxY(k.y);
+          const xu = cx(k.hasta.fila);
+          const ta = Hn + (k.x0 !== null ? k.x0 : k.hasta.x - d.anchoCol) + 6;
+          const tu = Hn + k.hasta.x - 9;
+          if (Math.abs(xs - xu) < 2) continue;
+          const dir = xu > xs ? 1 : -1;
+          const tm = Math.max(ta + 6, tu - 14);
+          c.push(`<path class="lt-opcion-linea" d="M${n2(xs)},${n2(ta)} V${n2(tm - R)} Q${n2(xs)},${n2(tm)} ${n2(xs + dir * R)},${n2(tm)} H${n2(xu - dir * R)} Q${n2(xu)},${n2(tm)} ${n2(xu)},${n2(tm + R)} V${n2(tu)}" style="stroke:${k.color}"/>`);
+        }
+      }
+      for (const s of d.compartidas) c.push(`<line class="lt-compartida" x1="${n2(cxY(s.y0))}" x2="${n2(cxY(s.y1))}" y1="${T(s.x)}" y2="${T(s.x)}"/>`);
+      // Los finales: la línea larga baja hasta su tarjeta (que va en capaFlujoV).
+      for (const f of d.finales) {
+        const x = cx(f.fila);
+        const l = d.lineas.find((q) => q.ruta === f.ruta);
+        if (l) c.push(`<line class="lt-carril" x1="${n2(x)}" x2="${n2(x)}" y1="${T(l.x1)}" y2="${T(f.x)}" style="stroke:${f.color}"/>`);
+      }
+      const vistos = new Set();
+      const resaltF = resaltadosFichas();
+      for (const it of d.items) {
+        const px = cxY(it.y);
+        const py = Hn + it.x;
+        if (py < Hn - d.anchoCol || py > H + 40) continue;
+        const ev = it.ev;
+        const color = it.forma === 'global' ? 'var(--color-lt-global)' : it.color;
+        if (it.forma === 'capitulo') {
+          c.push(`<circle class="lt-capitulo-punto" cx="${n2(px)}" cy="${n2(py)}" r="3" style="fill:${it.color}"/>`);
+          continue;
+        }
+        if (it.forma === 'decision' && conTexto) {
+          c.push(svgCajaDecisionV(g, it, h));
+          continue;
+        }
+        const estado = ESTADO_CLASE[ev.estado] || '';
+        const s = it.forma === 'normal' ? met.nodo / 2 : met.nodoEstructura / 2;
+        const nd = nodoDeEstilo(it, s);
+        c.push(`<g class="${cls('lt-n', it.forma, estado, hoverEv === ev.id && 'hover', tl.foco === ev.id && 'foco', resaltF && (resaltF.has(ev.id) ? 'resaltado' : 'atenuada'))}" data-lt="fitem:${esc(it.id)}" data-ev="${esc(ev.id)}" style="--c:${colorDeNodo(it, color)}"><title>${esc(ev.nombre)}</title>${forma(nd.forma, px, py, nd.s, 'class="lt-forma"')}${textoNodo(nd, px, py)}<circle class="lt-hit" cx="${n2(px)}" cy="${n2(py)}" r="10"/></g>`);
+        if (vistos.has(ev.id)) continue;
+        vistos.add(ev.id);
+        if (it.forma === 'global' || nivel === 'tarjetas') continue;
+        if (!conTexto && !(nivel === 'estructura' && it.forma !== 'normal')) continue;
+        const lineas = partir(ev.nombre, cw - 34, it.forma === 'normal' ? 'titulo' : 'fuerte');
+        c.push(`<text class="${cls('lt-rot', it.forma !== 'normal' && 'estructural', estado)}" x="${n2(px + 11)}" y="${n2(py + 4 - (lineas.length - 1) * 7)}">${lineas.map((l, i) => `<tspan x="${n2(px + 11)}" dy="${i ? 14 : 0}">${esc(l)}</tspan>`).join('')}</text>`);
+        if (conTexto) {
+          const fecha = it.sinFecha ? 'sin fecha' : `${it.atras ? '↶ ' : ''}${textoFecha(ev.ancla, cal.codigo, { anio: it.atras || conAnio(ev.ancla) })}`;
+          c.push(`<text class="${cls('lt-fecha-txt', it.atras && 'atras', it.sinFecha && 'sin')}" x="${n2(px + 11)}" y="${n2(py + 4 + (lineas.length > 1 ? 14 : 0) + 13)}">${esc(fecha)}</text>`);
+        }
+      }
+      out.push(`<g clip-path="url(#lt-clip-carriles)">${c.join('')}</g>`);
+      // La regla de la derecha: la fecha de cada fila (horizontal), con ≈ en los saltos grandes.
+      out.push(`<g class="lt-regla"><rect class="lt-regla-fondo" x="${xr}" y="${Hn}" width="${W - xr}" height="${Th}"/><line class="lt-regla-sep" x1="${xr}" x2="${xr}" y1="${Hn}" y2="${H}"/>`);
+      let fin = -Infinity;
+      for (const t of d.regla) {
+        const y = Hn + t.x;
+        if (y < Hn - 10 || y > H + 10) continue;
+        if (t.salto) out.push(`<text class="lt-regla-ondas" x="${xr + 6}" y="${n2(y - d.anchoCol / 2 + 4)}">≈</text>`);
+        const texto = rangoCorto(t.desde, t.hasta, cal.codigo);
+        out.push(`<line class="lt-raya" x1="${xr}" x2="${xr + 6}" y1="${n2(y)}" y2="${n2(y)}"/>`);
+        if (y - 6 > fin + 2) {
+          out.push(`<text class="lt-regla-txt" x="${xr + 10}" y="${n2(y + 4)}">${esc(cortar(texto, W - xr - 12, 'chico'))}</text>`);
+          fin = y + 6;
+        }
+      }
+      out.push('</g>');
+      // La fila fija arriba: la historia y los nombres de las rutas.
+      const cab = [`<rect class="lt-cabecera-fila" x="0" y="0" width="${xr}" height="${Hn}"/>`];
+      cab.push(`<text class="lt-flujo-titulo chico" x="8" y="15">${esc(d.historia.toUpperCase())}</text><text class="lt-flujo-cuentas" x="${n2(12 + met.medir(d.historia.toUpperCase(), 'fuerte'))}" y="15">${esc(d.cuentas)}</text>`);
+      const filas = new Map();
+      for (const n of d.nombres) {
+        if (!filas.has(n.fila)) filas.set(n.fila, []);
+        filas.get(n.fila).push(n);
+      }
+      for (const ns of filas.values()) {
+        const x = cx(ns[0].fila);
+        const texto = ns.length > 2 ? `${ns[0].nombre} › … › ${ns.at(-1).nombre}` : ns.map((n) => n.nombre).join(' › ');
+        const puntos = ns.slice(0, 3).map((n, i) => `<circle cx="${n2(x - off + 10 + i * 8)}" cy="${Hn - 16}" r="3.5" style="fill:${n.color}"/>`).join('');
+        const tx = x - off + 7 + Math.min(3, ns.length) * 8 + 2;
+        cab.push(`<g class="lt-nombre-v" data-lt="carril:${esc(d.historia)}|${esc(ns.at(-1).ruta)}"><title>${esc(ns.map((n) => n.nombre).join(' › '))}</title>${puntos}<text x="${n2(tx)}" y="${Hn - 12}">${esc(cortar(texto, cw - (tx - (x - off)) - 6, 'titulo'))}</text></g>`);
+      }
+      out.push(`<g clip-path="url(#lt-clip-cab)">${cab.join('')}</g><line class="lt-sep" x1="0" x2="${xr}" y1="${Hn}" y2="${Hn}"/></svg>`);
+      return out.join('');
+    }
+
+    // La caja de una decisión en vertical: centrada en su carril, con las opciones apiladas hacia abajo.
+    function cajaDecisionV(g, it, h) {
+      const ev = it.ev;
+      const conTexto = tl.preguntas[9] === 'b';
+      const filaOp = conTexto ? 30 : 18;
+      const ancho = Math.min(g.cw - 14, 220);
+      const alto = 22 + ev.decision.length * filaOp + 6;
+      const xc = g.cx(it.fila);
+      const x0 = xc - 14;
+      const y0 = g.Hn + it.x - 14;
+      const opciones = ev.decision.map((k, i) => ({ ruta: k, nombre: h.rutas.get(k).nombre, color: h.rutas.get(k).color, texto: TEXTO_OPCION[k] || '', y: y0 + 22 + i * filaOp + filaOp / 2 }));
+      return { x0, y0, x1: x0 + ancho, xc, ancho, alto, opciones, filaOp, conTexto };
+    }
+    function svgCajaDecisionV(g, it, h) {
+      const k = cajaDecisionV(g, it, h);
+      const ev = it.ev;
+      const cal = calendario(indiceActual().eje);
+      const ops = k.opciones
+        .map((o) => {
+          const texto = k.conTexto
+            ? `<text class="lt-opcion" x="${n2(k.x0 + 22)}" y="${n2(o.y - 3)}">«${esc(cortar(o.texto, k.ancho - 30, 'titulo'))}»</text><text class="lt-opcion-ruta" x="${n2(k.x0 + 22)}" y="${n2(o.y + 10)}">${esc(cortar(o.nombre, k.ancho - 30, 'chico'))}</text>`
+            : `<text class="lt-opcion" x="${n2(k.x0 + 22)}" y="${n2(o.y + 4)}">${esc(cortar(o.nombre, k.ancho - 30, 'titulo'))}</text>`;
+          return `<rect class="lt-opcion-color" x="${n2(k.x0 + 9)}" y="${n2(o.y - 5)}" width="8" height="10" rx="2" style="fill:${o.color}"/>${texto}`;
+        })
+        .join('');
+      return `<g class="${cls('lt-decision', tl.hover && tl.hover.id === ev.id && 'hover')}" data-lt="fitem:${esc(it.id)}" data-ev="${esc(ev.id)}" style="--c:${it.color}"><title>${esc(ev.nombre)} · ${esc(fechaEvento(ev, cal))}</title><rect class="lt-decision-caja" x="${n2(k.x0)}" y="${n2(k.y0)}" width="${n2(k.ancho)}" height="${n2(k.alto)}" rx="6"/><text class="lt-decision-nombre" x="${n2(k.x0 + 9)}" y="${n2(k.y0 + 15)}">◆ ${esc(cortar(ev.nombre, k.ancho - 26, 'fuerte'))}</text>${ops}</g>`;
+    }
+
+    function capaFlujoV(g, W) {
+      const { d, Hn, xr, cx } = g;
+      const out = [];
+      const h = historiaActual();
+      const cal = calendario(indiceActual().eje);
+      for (const f of d.finales) {
+        out.push(htmlTarjeta({ ev: f.ev, ruta: f.ruta, forma: 'final', clave: `final:${f.ev.id}` }, { left: cx(f.fila) - 14, top: Hn + f.x, ancho: f.ancho, alto: f.y1 - f.y0, cal, h, grande: d.nivel !== 'estructura' && d.nivel !== 'panorama' }));
+      }
+      if (d.nivel === 'tarjetas') {
+        const vistos = new Set();
+        for (const it of d.items) {
+          if (!it.ev || it.forma === 'capitulo' || it.forma === 'decision' || it.forma === 'global' || vistos.has(it.ev.id)) continue;
+          vistos.add(it.ev.id);
+          out.push(htmlTarjeta({ ...it, clave: it.id }, { left: g.cxY(it.y) + 12, top: Hn + it.x - 14, ancho: Math.min(met.tarjetaAncho, g.cw - 30), alto: met.tarjetaAlto, cal, h }));
+        }
+      }
+      const girado = (it) => ({ ...it, x: g.cxY(it.y) - 14, y: Hn + it.x });
+      const flotaId = tl.hover && tl.hover.tipo === 'item' ? tl.hover.id : null;
+      if (flotaId && d.nivel !== 'tarjetas' && !tl.previa) {
+        const it = d.items.find((x) => x.ev && x.ev.id === flotaId);
+        if (it) out.push(htmlFlotante({ ...girado(it), suelta: false }, { yCarriles: Hn }, xr, cal, h));
+      }
+      if (tl.previa) {
+        const it = d.items.find((x) => x.ev && x.ev.id === tl.previa) || d.finales.find((f) => f.ev.id === tl.previa);
+        if (it) out.push(htmlPrevia(it.ev, it.fila !== undefined && it.x !== undefined && it.ev ? g.cx(it.fila) : 0, Hn + (it.x !== undefined ? it.x : 0), xr, cal, h));
+      }
+      out.push(htmlMenu(d, W), htmlDialogo(W));
+      return `<div class="lt-capa">${out.join('')}</div>`;
+    }
+
+    // ── La Infografía (3.11): el Flujo vertical con «las demás: ocultar»; una sola línea con tarjetas grandes numeradas ──
+
+    function modeloInfografia(W, H, mini = false) {
+      const h = historiaActual();
+      const k = tl.rutaActual && h.rutas.has(tl.rutaActual) ? tl.rutaActual : 'principal';
+      const rec = lineaRecta(h, k);
+      const evs = rec.eventos.filter((e) => e.ancla !== null).sort((a, b) => a.ancla - b.ancla);
+      const ancho = mini ? Math.floor((W - 60) / 2) : Math.min(met.tarjetaAncho + 40, Math.floor((W - 90) / 2));
+      const alto = mini ? 46 : met.tarjetaAlto - 20;
+      const paso = alto + (mini ? 12 : 36);
+      const eje = Math.round(W / 2);
+      const Hn = met.colCabecera;
+      const lista = evs.map((ev, i) => {
+        const ruta = rec.rutaEn(ev);
+        const lado = i % 2 ? 1 : -1;
+        return { ev, ruta, n: i + 1, y: 40 + i * paso + alto / 2, lado, color: h.rutas.get(ruta).color, forma: ev.global ? 'global' : formaDe(ev, h, ruta) };
+      });
+      const total = 80 + lista.length * paso;
+      const pan = Math.max(0, Math.min(tl.flujo.panY, Math.max(0, total - (H - Hn))));
+      tl.flujo.panY = pan;
+      return { h, k, rec, lista, ancho, alto, paso, eje, Hn, total, pan, W, H };
+    }
+
+    function svgInfografia(g, mini = false) {
+      const { lista, eje, Hn, pan, W, H, h } = g;
+      const cal = calendario(indiceActual().eje);
+      const out = [`<svg class="lt-svg flujo vertical infografia" width="${W}" height="${H}" viewBox="0 0 ${W} ${H}" xmlns="http://www.w3.org/2000/svg"><defs><clipPath id="lt-clip-carriles"><rect x="0" y="${Hn}" width="${W}" height="${H - Hn}"/></clipPath></defs><rect class="lt-fondo" x="0" y="0" width="${W}" height="${H}"/>`];
+      const c = [];
+      const Y = (y) => n2(Hn + y - pan);
+      // La línea, del color de la ruta de cada tramo.
+      for (let i = 0; i < lista.length; i++) {
+        const a = lista[i];
+        const b = lista[i + 1];
+        const y1 = b ? b.y : a.y + 40;
+        c.push(`<line class="lt-carril actual" x1="${eje}" x2="${eje}" y1="${Y(i === 0 ? a.y - 30 : a.y)}" y2="${Y(y1)}" style="stroke:${a.color}"/>`);
+      }
+      for (const it of lista) {
+        const ev = it.ev;
+        const estado = ESTADO_CLASE[ev.estado] || '';
+        // Un hilo del nodo a su tarjeta.
+        if (mini) c.push(`<rect class="lt-info-tarjeta" x="${n2(it.lado < 0 ? eje - 18 - g.ancho : eje + 18)}" y="${n2(Hn + it.y - pan - g.alto / 2)}" width="${g.ancho}" height="${g.alto}" rx="6"/>`);
+        c.push(`<line class="lt-info-hilo" x1="${eje}" x2="${it.lado < 0 ? eje - 18 : eje + 18}" y1="${Y(it.y)}" y2="${Y(it.y)}" style="stroke:${it.color}"/>`);
+        c.push(`<g class="${cls('lt-n', 'lt-numerado', it.forma, estado, tl.hover && tl.hover.id === ev.id && 'hover', tl.foco === ev.id && 'foco')}" data-lt="fitem:${esc(`${ev.id}@${it.ruta}`)}" data-ev="${esc(ev.id)}" style="--c:${it.color}"><title>${esc(ev.nombre)}</title><circle class="lt-forma" cx="${eje}" cy="${Y(it.y)}" r="12"/><text class="lt-num-txt" x="${eje}" y="${n2(Hn + it.y - pan + 4)}" text-anchor="middle">${it.n}</text></g>`);
+      }
+      // Lo que sigue: los muñones de las opciones que no se tomaron (3.7).
+      out.push(`<g clip-path="url(#lt-clip-carriles)">${c.join('')}</g>`);
+      out.push(`<rect class="lt-cabecera-fila" x="0" y="0" width="${W}" height="${Hn}"/><text class="lt-flujo-titulo chico" x="12" y="21">${esc(h.nombre.toUpperCase())}</text><text class="lt-flujo-cuentas" x="${n2(18 + met.medir(h.nombre.toUpperCase(), 'fuerte'))}" y="21">${esc(`Infografía de «${h.rutas.get(g.k).nombre}» · ${lista.length} escenas · ${cal.nombre}`)}</text><line class="lt-sep" x1="0" x2="${W}" y1="${Hn}" y2="${Hn}"/></svg>`);
+      return out.join('');
+    }
+
+    function capaInfografia(g, W) {
+      const { lista, eje, Hn, pan, h } = g;
+      const cal = calendario(indiceActual().eje);
+      const out = [];
+      for (const it of lista) {
+        const top = Hn + it.y - pan - g.alto / 2;
+        if (top > g.H + 10 || top + g.alto < Hn - 10) continue;
+        const left = it.lado < 0 ? eje - 18 - g.ancho : eje + 18;
+        out.push(htmlTarjeta({ ev: it.ev, ruta: it.ruta, forma: it.forma, clave: `${it.ev.id}@${it.ruta}` }, { left, top, ancho: g.ancho, alto: g.alto, cal, h, grande: true, num: it.n, recorte: top < Hn ? Hn - top : 0 }));
+      }
+      if (tl.previa) {
+        const it = lista.find((x) => x.ev.id === tl.previa);
+        if (it) out.push(htmlPrevia(it.ev, eje, Hn + it.y - pan, W, cal, h));
+      }
+      out.push(htmlMenu({ items: [] }, W), htmlDialogo(W));
+      return `<div class="lt-capa">${out.join('')}</div>`;
+    }
+
+    // ── Clic derecho (3.10), Dividir y Unir, y lo que se escribe ──
+
+    const TRAZOS = [['solida', 'Sólida', 'solid'], ['discontinua', 'Discontinua', 'dashed'], ['punteada', 'Punteada', 'dotted']];
+    const trazoArchivo = (t) => (TRAZOS.find((x) => x[0] === t) || TRAZOS[0])[2];
+
+    function eventoPorId(id) {
+      for (const h of indiceActual().historias) {
+        const ev = h.eventos.find((x) => x.id === id);
+        if (ev) return { ev, h };
+      }
+      return null;
+    }
+    const claveHist = (h) => h.nombre.toLowerCase();
+
+    // La cabecera de un evento como está escrita (§4.3, «+++event»), con `cambios` encima: para el antes y el después.
+    function cabeceraEvento(ev, cambios = {}) {
+      const f = { ...ev.fuente, ...cambios };
+      const lista = (v) => (Array.isArray(v) ? `[${v.join(', ')}]` : v);
+      const conHora = (t) => (f.hora ? t.replace(/^([^@]*)(@.*)?$/, (_, x, cal) => `${x} ${f.hora}${cal || ''}`) : t);
+      const lineas = ['+++event', '---', `id: ${ev.id}`, `event: ${ev.nombre}`];
+      if (f.fechas) lineas.push(`time: ${lista(f.fechas)}`);
+      else if (f.fecha) lineas.push(`time: ${conHora(f.fecha)}`);
+      if (f.route !== undefined) lineas.push(`route: ${lista(f.route)}`);
+      if (f.branches && f.branches.length) lineas.push(`branches: ${lista(f.branches)}`);
+      if (f.joins && f.joins.length) lineas.push(`joins: ${lista(f.joins)}`);
+      if (f.global) lineas.push('global: true');
+      lineas.push('---');
+      return lineas.join('\n');
+    }
+
+    // `settings.json › timeline` (4.3: `lines`, `routeOrder` y `highlights` quedan como hoy).
+    function settingsTimeline() {
+      const lines = {};
+      const niveles = Object.entries(tl.lineas.niveles).filter(([, t]) => t !== 'solida');
+      if (niveles.length) lines.levels = Object.fromEntries(niveles.map(([n, t]) => [n, { stroke: trazoArchivo(t) }]));
+      const rutas = Object.entries(tl.lineas.rutas);
+      if (rutas.length) lines.routes = Object.fromEntries(rutas.map(([k, t]) => [k, { stroke: trazoArchivo(t) }]));
+      const routeOrder = Object.fromEntries(Object.entries(tl.orden).filter(([, o]) => o && o.length).map(([hn, o]) => [hn.toLowerCase(), o.map((k) => `${hn.toLowerCase()}|${k}`)]));
+      return { timeline: { design: tl.diseno, ...(tl.propios.length ? { designs: Object.fromEntries(tl.propios.map((x) => [x.nombre, x.raw])) } : {}), ...(Object.keys(lines).length ? { lines } : {}), ...(Object.keys(routeOrder).length ? { routeOrder } : {}), highlights: [...tl.destacados] } };
+    }
+    const jsonTexto = (o) => JSON.stringify(o, null, 2);
+
+    // Deja lo escrito para «Ver archivo» y lo abre (✅ §7.4: lo que se escribe se muestra).
+    function escribir(titulo, archivo, antes, despues, nota = '') {
+      tl.escrito = { titulo, archivo, antes, despues, nota };
+      tl.menu = null;
+      if (api.verArchivo) api.verArchivo();
+      else api.render();
+    }
+    // Cambia `settings.json` con `fn` y muestra el antes y el después.
+    function cambiarSettings(titulo, fn) {
+      const antes = jsonTexto(settingsTimeline());
+      fn();
+      escribir(titulo, '.narralith/settings.json', antes, jsonTexto(settingsTimeline()));
+    }
+
+    // Lo que ofrece cada menú: { cab, items }. Un ítem: { accion, texto, valor, apagado, motivo } · 'sep' ·
+    // { tipo: 'trazo', texto, actual } · { tipo: 'color' }.
+    function menuDe(m) {
+      const it = (accion, texto, extra = {}) => ({ accion, texto, ...extra });
+      if (m.tipo === 'evento') {
+        const x = eventoPorId(m.id);
+        if (!x) return null;
+        const { ev, h } = x;
+        const cal = calendario(indiceActual().eje);
+        const r = !ev.global ? h.rutas.get(ev.rutas[0]) : null;
+        const esDecision = ev.decision && ev.decision.length;
+        const esUnion = ev.union && ev.union.length;
+        const sinGlobal = esDecision ? 'Una decisión no puede ser global (§7.4)' : esUnion ? 'Una unión no puede ser global (§7.4)' : ev.compartida ? 'Una escena compartida ya dice sus rutas (§7.4)' : ev.ancla === null ? 'Un suceso global necesita fecha (§7.4)' : '';
+        const destacado = tl.destacados.includes(ev.id);
+        return {
+          cab: `${ev.nombre} · ${fechaEvento(ev, cal)} · ${rutaTexto(h, ev)} · ${ev.archivo.replace(/^Manuscrito\//, '').replace(/\.md$/, '')}`,
+          items: [
+            it('abrir', 'Abrir'),
+            it('parrafo', 'Ir al párrafo'),
+            it('ficha', 'Abrir ficha', { apagado: !ev.ficha, motivo: 'El evento no tiene ficha' }),
+            'sep',
+            it('dividir', esDecision ? 'Dividir aquí… (ya es una decisión)' : 'Dividir aquí…', { apagado: ev.global || ev.compartida, motivo: 'No se ofrece en un suceso global ni en una escena compartida (§7.6)' }),
+            it('unir', esUnion ? 'Unir aquí… (ya es una unión)' : 'Unir aquí…', { apagado: ev.global || ev.ancla === null, motivo: ev.global ? 'Un suceso global no es de ninguna ruta' : 'Sin fecha no se sabe qué rutas existen ese día' }),
+            it('global', ev.global ? '✓ Suceso global' : 'Suceso global', { apagado: Boolean(sinGlobal), motivo: sinGlobal }),
+            'sep',
+            it('destacar', destacado ? 'Quitar el destacado' : 'Destacar'),
+            ...(r ? [{ tipo: 'trazo', texto: `Línea de ${r.nombre}`, actual: tl.lineas.rutas[r.clave] || tl.lineas.niveles[r.nivel] || 'solida' }] : []),
+            it('medir', 'Medir desde aquí', { apagado: ev.ancla === null, motivo: 'El evento no tiene fecha' }),
+          ],
+        };
+      }
+      if (m.tipo === 'ruta') {
+        const [hn, k] = m.id.split('|');
+        const h = histDe(hn);
+        const r = h.rutas.get(k);
+        if (!r) return null;
+        const principal = k === 'principal';
+        const normal = tl.lasDemas !== 'ocultar' && !tl.historiasPlegadas.has(hn);
+        return {
+          cab: `${r.nombre} · nivel ${r.nivel} · ${r.eventos.length} ${r.eventos.length === 1 ? 'evento' : 'eventos'}${r.estado ? ` · ${(C.estados[r.estado] || {}).nombre || r.estado}` : ''}`,
+          items: [
+            it('ver-como', tl.rutaActual === k ? '✓ Ruta actual' : 'Ver como ruta actual'),
+            it('ocultar', 'Ocultar', { apagado: principal, motivo: 'La Principal no se oculta' }),
+            it('solo-rama', 'Solo esta rama', { apagado: principal, motivo: 'La Principal no tiene hermanas' }),
+            'sep',
+            { tipo: 'trazo', texto: 'Línea', actual: tl.lineas.rutas[k] || tl.lineas.niveles[r.nivel] || 'solida' },
+            r.ficha ? { tipo: 'color' } : it('color', 'Color…', { apagado: true, motivo: 'Sin ficha de ruta: el color va en su ficha (✅ §7.6)' }),
+            'sep',
+            it('ficha-ruta', r.ficha ? 'Abrir ficha de la ruta' : 'Abrir la decisión', { apagado: !r.ficha && !r.nace, motivo: 'Sin ficha ni decisión' }),
+            it('arriba', 'Mover arriba', { apagado: !normal, motivo: 'Solo con las demás a la vista' }),
+            it('abajo', 'Mover abajo', { apagado: !normal, motivo: 'Solo con las demás a la vista' }),
+            it('acomodar', 'Acomodar solas', { apagado: !(tl.orden[hn] && tl.orden[hn].length), motivo: 'Ya están en el orden automático' }),
+          ],
+        };
+      }
+      if (m.tipo === 'ctx') {
+        const c = (ctxTodo || []).find((x) => x.id === m.id);
+        if (!c) return null;
+        const pista = { era: 'eras', suceso: 'sucesos', vida: 'vidas', otra: 'otras' }[c.tipo] || 'calendario';
+        const destacado = c.ruta && tl.destacados.includes(c.ruta);
+        return {
+          cab: tituloCtx({ c }, calendario(indiceActual().eje)).replace(/ Resalta.*$/, ''),
+          items: [
+            it('ficha-ctx', 'Abrir ficha', { apagado: !c.ruta, motivo: 'Es del calendario: se ve en el calendario' }),
+            it('destacar-ctx', destacado ? 'Quitar el destacado' : 'Destacar', { apagado: !c.ruta }),
+            ...(c.tipo === 'suceso' && c.hijas && c.hijas.length ? [it('partes', tl.partesCerradas.has(c.ruta) ? `Abrir sus partes (${c.hijas.length})` : `Plegar sus partes (${c.hijas.length})`)] : []),
+            it('ocultar-pista', `Ocultar la pista ${{ eras: 'Eras', sucesos: 'Sucesos', vidas: 'Vidas', otras: 'Otras fechas', calendario: 'Calendario' }[pista]}`, { valor: pista }),
+          ],
+        };
+      }
+      if (m.tipo === 'lienzo') {
+        const cal = calendario(indiceActual().eje);
+        return {
+          cab: textoFecha(m.abs, cal.codigo, { largo: true }),
+          items: [it('encuadrar', 'Encuadrar todo'), it('ultima', 'Ir a la última fecha'), it('medir', 'Medir desde aquí'), it('ver-dia', 'Ver este día en el calendario')],
+        };
+      }
+      return null;
+    }
+
+    function htmlMenu(d, W) {
+      const m = tl.menu;
+      if (!m) return '';
+      if (m.auto) {
+        const it = (d.items || []).find((x) => x.ev && x.ev.id === m.id);
+        if (!it) return '';
+        m.x = it.x + 14;
+        m.y = it.y + 12;
+        delete m.auto;
+      }
+      const def = menuDe(m);
+      if (!def) return '';
+      const ancho = 272;
+      const H = ultimo ? ultimo.H : 600;
+      // El alto que va a tener (para que no se salga por abajo): la cabecera y cada fila según su tipo.
+      const alto = 56 + def.items.reduce((s, x) => s + (x === 'sep' ? 9 : x.tipo === 'trazo' ? 60 : x.tipo === 'color' ? 34 : 28), 0);
+      const left = Math.min(Math.max(m.x, 6), W - ancho - 6);
+      const top = Math.min(Math.max(m.y, 8), Math.max(8, H - alto - 8));
+      const filas = def.items.map((x) => {
+        if (x === 'sep') return '<div class="lt-menu-sep"></div>';
+        if (x.tipo === 'trazo') return `<div class="lt-menu-fila"><span>${esc(x.texto)}</span><span class="seg-group">${TRAZOS.map(([v, t]) => `<button type="button" class="seg" aria-pressed="${v === x.actual}" data-act="tl-menu" data-accion="linea" data-valor="${v}">${t}</button>`).join('')}</span></div>`;
+        if (x.tipo === 'color') return `<div class="lt-menu-fila"><span>Color</span><span class="lt-muestras">${Array.from({ length: 8 }, (_, i) => `<button type="button" class="lt-muestra" style="background:var(--color-route-${i + 1})" title="Color ${i + 1} de fábrica" data-act="tl-menu" data-accion="color" data-valor="${i + 1}"></button>`).join('')}</span></div>`;
+        return `<button type="button" class="lt-menu-item" data-act="tl-menu" data-accion="${x.accion}"${x.valor ? ` data-valor="${esc(x.valor)}"` : ''}${x.apagado ? ` disabled title="${esc(x.motivo || '')}"` : ''}>${esc(x.texto)}</button>`;
+      });
+      return `<div class="lt-menu pop" data-pop style="left:${n2(left)}px;top:${n2(top)}px;width:${ancho}px"><div class="lt-menu-cab">${esc(def.cab)}</div>${filas.join('')}</div>`;
+    }
+
+    // Dividir aquí / Unir aquí (✅ §7.4, 🔧 §7.6): piden las rutas y muestran lo que se va a escribir.
+    function abrirDialogo(tipo, evId) {
+      const { ev, h } = eventoPorId(evId);
+      if (tipo === 'dividir') tl.dialogo = { tipo, evId, rutas: ev.fuente.branches ? [...ev.fuente.branches] : ['', ''] };
+      else tl.dialogo = { tipo, evId, rutas: ev.fuente.joins ? [...ev.fuente.joins] : [], historia: h.nombre };
+      tl.menu = null;
+    }
+    function cambiosDialogo() {
+      const g = tl.dialogo;
+      const rutas = g.rutas.map((x) => x.trim()).filter(Boolean);
+      return g.tipo === 'dividir' ? { branches: rutas } : { joins: rutas };
+    }
+    function htmlDialogo(W) {
+      const ventana = htmlVentanaDiseno(W);
+      const g = tl.dialogo;
+      if (!g) return ventana;
+      const x = eventoPorId(g.evId);
+      if (!x) return ventana;
+      const { ev, h } = x;
+      const ancho = 360;
+      const left = Math.max(6, Math.min(W - ancho - 6, W / 2 - ancho / 2));
+      let cuerpo;
+      if (g.tipo === 'dividir') {
+        const filas = g.rutas.map((v, i) => `<input class="field" autocomplete="off" spellcheck="false" placeholder="Nombre de la ruta" value="${esc(v)}" data-ui="tl-dividir-ruta" data-i="${i}">`).join('');
+        const una = g.rutas.filter((v) => v.trim()).length === 1;
+        cuerpo = `<p class="pop-note">Las rutas que nacen en «${esc(ev.nombre)}». Hacen falta dos o más: con una sola la decisión se marcaría rota. Vacía, se quita <code>branches</code>.</p><div class="lt-dialogo-campos">${filas}</div><button type="button" class="small ghost" data-act="tl-dialogo-otra">+ otra ruta</button>${una ? '<p class="pop-note lt-dialogo-aviso">Con una sola ruta la decisión queda rota (§7.4).</p>' : ''}`;
+      } else {
+        const opciones = [...h.rutas.values()].filter((r) => r.clave !== 'principal' && r.clave !== ev.rutas[0] && ev.ancla !== null && existe(r, ev.ancla));
+        const sigue = h.rutas.get(ev.rutas[0]);
+        const filas = opciones
+          .map((r) => {
+            const otra = r.une && r.une !== ev;
+            const marcada = g.rutas.map(clave).includes(r.clave);
+            return `<label class="check${otra ? ' muted' : ''}"${otra ? ` title="Ya se une en «${esc(r.une.nombre)}»"` : ''}><input type="checkbox" data-ui="tl-unir-ruta" data-nombre="${esc(r.nombre)}"${marcada ? ' checked' : ''}${otra ? ' disabled' : ''}> <span class="lt-punto" style="background:${r.color}"></span> ${esc(r.nombre)}${otra ? ` · ya se une en «${esc(r.une.nombre)}»` : ''}</label>`;
+          })
+          .join('');
+        cuerpo = `<p class="pop-note">Las rutas que terminan en «${esc(ev.nombre)}»: las que existen ese día, sin la Principal ni la del evento.</p><div class="checks lt-dialogo-campos">${filas || '<span class="muted">Ninguna ruta existe ese día.</span>'}</div><p class="pop-note">La historia sigue por <b>${esc(sigue ? sigue.nombre : 'Principal')}</b>, la ruta del evento.</p>`;
+      }
+      const despues = cabeceraEvento(ev, cambiosDialogo());
+      return `<div class="lt-dialogo pop" data-pop style="left:${n2(left)}px;top:${n2(48)}px;width:${ancho}px"><div class="pop-title">${g.tipo === 'dividir' ? 'Dividir aquí' : 'Unir aquí'}</div>${cuerpo}<p class="pop-label">Se va a escribir en ${esc(ev.archivo.replace(/^Manuscrito\//, ''))}</p><pre class="lt-dialogo-pre">${esc(despues)}</pre><div class="pop-buttons left"><button type="button" class="small" data-act="tl-dialogo-escribir">Escribir</button><button type="button" class="small ghost" data-act="tl-dialogo-cerrar">Cancelar</button></div></div>${ventana}`;
+    }
+
+    // Lo que hace cada opción de los menús.
+    function accionMenu(accion, valor) {
+      const m = tl.menu;
+      if (!m) return;
+      const cal = calendario(indiceActual().eje);
+      if (m.tipo === 'evento') {
+        const { ev, h } = eventoPorId(m.id);
+        const r = !ev.global ? h.rutas.get(ev.rutas[0]) : null;
+        if (accion === 'abrir') {
+          tl.previa = ev.id;
+          tl.foco = ev.id;
+        } else if (accion === 'parrafo') return void ((tl.menu = null), api.abrirTexto(ev.archivo));
+        else if (accion === 'ficha') return void ((tl.menu = null), api.abrirFicha(ev.ficha));
+        else if (accion === 'dividir' || accion === 'unir') abrirDialogo(accion, ev.id);
+        else if (accion === 'global') {
+          return escribir('Suceso global', ev.archivo, cabeceraEvento(ev), cabeceraEvento(ev, { global: !ev.global }), ev.global ? 'Se quita `global: true`: el evento vuelve a su ruta.' : 'Se escribe `global: true`: pasa en todas las rutas que existen ese día (§7.4). La maqueta solo muestra lo que se escribiría.');
+        } else if (accion === 'destacar') {
+          return cambiarSettings(tl.destacados.includes(ev.id) ? 'Quitar el destacado' : 'Destacar', () => {
+            tl.destacados = tl.destacados.includes(ev.id) ? tl.destacados.filter((x) => x !== ev.id) : [...tl.destacados, ev.id];
+          });
+        } else if (accion === 'linea' && r) {
+          return cambiarSettings(`Línea de ${r.nombre}`, () => {
+            tl.lineas.rutas = { ...tl.lineas.rutas, [r.clave]: valor };
+          });
+        } else if (accion === 'medir') {
+          tl.medidor = { a: ev.ancla, b: ev.ancla, siguiendo: true };
+          aviso('Mueve el mouse hasta otro punto y haz clic para fijar la medida; Esc la quita.');
+        }
+      } else if (m.tipo === 'ruta') {
+        const [hn, k] = m.id.split('|');
+        const h = histDe(hn);
+        const r = h.rutas.get(k);
+        if (accion === 'ver-como') {
+          tl.rutaActual = k;
+          aviso(`Ruta actual: ${r.nombre}.`);
+        } else if (accion === 'ocultar') tl.ocultas = new Set([...tl.ocultas, k]);
+        else if (accion === 'solo-rama') {
+          tl.ocultas = new Set([...tl.ocultas, ...[...h.rutas.values()].filter((x) => x.nivel === r.nivel && x.clave !== k).map((x) => x.clave)]);
+          tl.ocultas.delete(k);
+        } else if (accion === 'linea') {
+          return cambiarSettings(`Línea de ${r.nombre}`, () => {
+            tl.lineas.rutas = { ...tl.lineas.rutas, [k]: valor };
+          });
+        } else if (accion === 'color') return cambiarColor(h, r, Number(valor));
+        else if (accion === 'ficha-ruta') {
+          tl.menu = null;
+          if (r.ficha) return api.abrirFicha(r.ficha);
+          tl.previa = r.nace.id;
+        } else if (accion === 'arriba' || accion === 'abajo') moverRuta(hn, k, accion === 'arriba' ? -1 : 1);
+        else if (accion === 'acomodar') tl.orden = { ...tl.orden, [hn]: null };
+      } else if (m.tipo === 'ctx') {
+        const c = (ctxTodo || []).find((x) => x.id === m.id);
+        if (accion === 'ficha-ctx') return void ((tl.menu = null), api.abrirFicha(c.ruta));
+        if (accion === 'destacar-ctx') {
+          return cambiarSettings(tl.destacados.includes(c.ruta) ? 'Quitar el destacado' : 'Destacar', () => {
+            tl.destacados = tl.destacados.includes(c.ruta) ? tl.destacados.filter((x) => x !== c.ruta) : [...tl.destacados, c.ruta];
+          });
+        }
+        if (accion === 'partes') {
+          if (tl.partesCerradas.has(c.ruta)) tl.partesCerradas.delete(c.ruta);
+          else tl.partesCerradas.add(c.ruta);
+        } else if (accion === 'ocultar-pista') {
+          tl.mostrar[valor] = false;
+          aviso('Se vuelve a mostrar desde Herramientas › Mostrar.');
+        }
+      } else if (m.tipo === 'lienzo') {
+        if (accion === 'encuadrar') preset('todo');
+        else if (accion === 'ultima') acciones['tl-ultima']();
+        else if (accion === 'medir') {
+          tl.medidor = { a: m.abs, b: m.abs, siguiendo: true };
+          aviso('Mueve el mouse hasta otro punto y haz clic para fijar la medida; Esc la quita.');
+        } else if (accion === 'ver-dia') aviso(`Abriría la vista previa del ${textoFecha(m.abs, cal.codigo, { largo: true })} en el calendario (§5.4), con su timeline chica.`);
+      }
+      tl.menu = null;
+      api.render();
+    }
+
+    // Color… (✅ §7.6): escribe el `color:` de la ficha de la ruta (y la timeline lo toma de ahí).
+    function cambiarColor(h, r, n) {
+      const ficha = api.proyecto().fichas[r.ficha];
+      const hex = colorHex(`var(--color-route-${n})`);
+      const antesCab = { ...ficha.cab };
+      ficha.cab.color = hex;
+      ixDe = null;
+      const yaml = (cab) => ['---', ...Object.entries(cab).map(([k, v]) => `${k}: ${v === '' ? '""' : Array.isArray(v) ? `[${v.join(', ')}]` : v}`), '---'].join('\n');
+      escribir(`Color de ${r.nombre}`, r.ficha, yaml(antesCab), yaml(ficha.cab), 'El color de una ruta vive en su ficha (✅ §7.6): la columna de nombres, los carriles y la ficha lo toman de ahí.');
+    }
+    // El color de un token en `#rrggbb` (lo que escribiría la ficha), leído del navegador.
+    function colorHex(css) {
+      const lienzo = document.createElement('canvas');
+      lienzo.width = 1;
+      lienzo.height = 1;
+      const g = lienzo.getContext('2d');
+      const prueba = document.createElement('span');
+      prueba.style.color = css;
+      document.body.appendChild(prueba);
+      g.fillStyle = getComputedStyle(prueba).color;
+      prueba.remove();
+      g.fillRect(0, 0, 1, 1);
+      const [rr, gg, bb] = g.getImageData(0, 0, 1, 1).data;
+      return `#${[rr, gg, bb].map((v) => v.toString(16).padStart(2, '0')).join('')}`;
+    }
+
+    // Mueve la fila de una ruta (↑ ↓, arrastrar): guarda el orden nuevo de la historia (`routeOrder`).
+    function moverRuta(hn, k, paso) {
+      const b = ultimo && ultimo.tipo === 'crono' ? ultimo.d.bloques.find((x) => x.historia === hn) : null;
+      if (!b || b.modo !== 'normal' || !b.fila.has(k)) return;
+      const f = b.fila.get(k);
+      tl.orden = { ...tl.orden, [hn]: moverFila({ fila: b.fila, n: b.n }, f, f + paso) };
+    }
+
     // ── Herramientas (3.12), barra de estado y «Ver archivo» ──
+
+    // Resaltar (3.12, pregunta 11): fichas elegidas con el buscador; sus eventos se resaltan y los demás se atenúan.
+    function htmlResaltar() {
+      const ids = resaltadosFichas();
+      const chips = tl.resaltar.map((x) => `<span class="chip"><button type="button" class="name" data-act="tl-abrir-ficha" data-ruta="${esc(x)}" title="Abrir la ficha de ${esc(x)} (trae «Recorrido»)">${esc(x)}</button><button type="button" class="remove" title="Quitar «${esc(x)}»" data-act="tl-resaltar-quitar" data-nombre="${esc(x)}">${icoChico('x')}</button></span>`).join('');
+      return `<div class="tool-form">
+        <span class="tool-label">Fichas</span>
+        <div class="chips">${chips}<input class="field add-input" autocomplete="off" spellcheck="false" placeholder="Buscar una ficha…" data-tl-buscar data-foco="tl-buscar"></div>
+        <div class="lt-buscar-res" id="lt-buscar-res">${htmlBuscarFichas('')}</div>
+        ${tl.resaltar.length ? `<p class="pop-note">${ids.size} ${ids.size === 1 ? 'evento resaltado' : 'eventos resaltados'}; los demás, atenuados.</p><button type="button" class="small ghost" data-act="tl-resaltar-quitar-todo">Quitar</button>` : '<p class="pop-note">Elige personajes, lugares… y sus eventos se resaltan. También llega aquí «Abrir en la línea de tiempo →» del recorrido de una ficha.</p>'}
+      </div>`;
+    }
+    // Las fichas que aparecen en lo que se ve, filtradas por el texto (sin tildes ni mayúsculas).
+    function htmlBuscarFichas(texto) {
+      const norm = (s) => s.normalize('NFD').replace(/[̀-ͯ]/g, '').toLowerCase();
+      const q = norm(texto.trim());
+      const lista = fichasQueAparecen(api.proyecto(), historiasQueSeVen()).filter((f) => !tl.resaltar.includes(f.nombre) && (!q || norm(f.nombre).includes(q)));
+      if (!lista.length) return `<span class="muted">${q ? 'Ninguna ficha que aparezca en un evento se llama así.' : 'No hay más fichas que aparezcan en eventos.'}</span>`;
+      return lista
+        .slice(0, 8)
+        .map((f) => `<button type="button" class="lt-buscar-fila" data-act="tl-resaltar-sumar" data-nombre="${esc(f.nombre)}">${esc(f.nombre)} <span class="muted">· ${f.n} ${f.n === 1 ? 'evento' : 'eventos'}</span></button>`)
+        .join('');
+    }
+
+    // Rutas (3.12, como hoy): niveles y rutas por historia con ojo, línea y ↑ ↓, «Acomodar solas» y «Sin ubicar (N)».
+    function htmlRutas() {
+      const hs = historiasQueSeVen();
+      const ojo = (act, valor, oculto, titulo, apagado = false) => `<button type="button" class="icon-button lt-ojo" data-act="${act}" data-valor="${esc(valor)}" aria-pressed="${!oculto}" title="${esc(titulo)}"${apagado ? ' disabled' : ''}>${icoChico(oculto ? 'eye-off' : 'eye')}</button>`;
+      // La línea, compacta (el nombre de cada trazo va en su title y en el menú del clic derecho).
+      const SIMBOLO = { solida: '———', discontinua: '– – –', punteada: '· · · ·' };
+      const trazoSel = (ui, valor, actual, extra = '') => `<select class="select lt-trazo" autocomplete="off" data-ui="${ui}" data-valor="${esc(valor)}"${extra} title="Línea: ${esc((TRAZOS.find((x) => x[0] === actual) || TRAZOS[0])[1])}">${TRAZOS.map(([v, t]) => `<option value="${v}" title="${t}"${v === actual ? ' selected' : ''}>${SIMBOLO[v]}</option>`).join('')}</select>`;
+      const maxNivel = Math.max(1, ...hs.flatMap((h) => [...h.rutas.values()].map((r) => r.nivel)));
+      const niveles = Array.from({ length: maxNivel }, (_, i) => i + 1)
+        .map((n) => {
+          const oculto = tl.nivelesOcultos.includes(n);
+          return `<div class="lt-ruta-fila">${ojo('tl-ojo-nivel', String(n), oculto, n === 1 ? 'La Principal no se oculta' : `${oculto ? 'Mostrar' : 'Ocultar'} el nivel ${n}`, n === 1)}<span class="lt-ruta-nombre">Nivel ${n}</span>${trazoSel('tl-trazo-nivel', String(n), tl.lineas.niveles[n] || 'solida')}</div>`;
+        })
+        .join('');
+      const bloques = hs
+        .map((h) => {
+          const b = ultimo && ultimo.tipo === 'crono' ? ultimo.d.bloques.find((x) => x.historia === h.nombre) : null;
+          const ocu = ocultasDe(h, { rutas: [...tl.ocultas], niveles: tl.nivelesOcultos });
+          const orden = b && b.modo === 'normal' ? [...h.rutas.values()].filter((r) => b.fila.has(r.clave)).sort((x, y) => b.fila.get(x.clave) - b.fila.get(y.clave)) : [];
+          const resto = [...h.rutas.values()].filter((r) => !orden.includes(r) && (r.desde !== null || r.eventos.length));
+          const filas = [...orden, ...resto]
+            .map((r) => {
+              const oculta = ocu.efectivas.has(r.clave);
+              const forzada = ocu.forzadas.has(r.clave);
+              const f = b && b.fila.has(r.clave) ? b.fila.get(r.clave) : null;
+              const notas = [r.eventos.length ? '' : 'sin eventos', r.desde === null ? 'sin fechas' : '', r.estado === 'proposal' ? 'propuesta' : '', forzada ? 'sigue: lleva a una visible' : ''].filter(Boolean);
+              const flechas = f !== null ? `<button type="button" class="icon-button" data-act="tl-mover-ruta" data-valor="${esc(`${h.nombre}|${r.clave}|-1`)}" title="Mover arriba"${f === 0 ? ' disabled' : ''}>${icoChico('arrow-up')}</button><button type="button" class="icon-button" data-act="tl-mover-ruta" data-valor="${esc(`${h.nombre}|${r.clave}|1`)}" title="Mover abajo"${f === b.n - 1 ? ' disabled' : ''}>${icoChico('arrow-down')}</button>` : '';
+              return `<div class="${cls('lt-ruta-fila', oculta && 'oculta')}" style="padding-left:${(r.nivel - 1) * 12}px">${ojo('tl-ojo-ruta', r.clave, ocu.pedidas.has(r.clave), r.clave === 'principal' ? 'La Principal no se oculta' : `${ocu.pedidas.has(r.clave) ? 'Mostrar' : 'Ocultar'} ${r.nombre}`, r.clave === 'principal')}<span class="lt-punto" style="background:${r.color}"></span><span class="lt-ruta-nombre" title="${esc(r.nombre)}">${esc(r.nombre)}${notas.length ? ` <span class="muted">· ${esc(notas.join(' · '))}</span>` : ''}</span>${trazoSel('tl-trazo-ruta', r.clave, tl.lineas.rutas[r.clave] || tl.lineas.niveles[r.nivel] || 'solida')}${flechas}</div>`;
+            })
+            .join('');
+          const acomodar = tl.orden[h.nombre] && tl.orden[h.nombre].length ? `<button type="button" class="small ghost" data-act="tl-acomodar" data-valor="${esc(h.nombre)}">Acomodar solas</button>` : '';
+          return `${hs.length > 1 ? `<div class="tool-label">${esc(h.nombre)}</div>` : ''}${filas}${acomodar}`;
+        })
+        .join('');
+      const su = sinUbicarDe(indiceActual(), hs.map((h) => h.nombre));
+      const sinUbicar = su.length
+        ? `<div class="tool-label">Sin ubicar (${su.length})</div>${su
+            .map(
+              (s) =>
+                `<div class="lt-sin-ubicar"><div class="lt-ruta-fila"><span class="lt-punto" style="background:${s.color}"></span><b>${esc(s.nombre)}</b> <span class="muted">· ${esc(s.historia)} · ${esc(s.ruta)} · ${esc(s.fecha)}</span></div><div class="pop-note">${esc(s.motivo)}</div><button type="button" class="small ghost" data-act="tl-sin-ubicar" data-tipo="${s.accion.tipo}" data-valor="${esc(s.accion.valor)}">${esc(s.accion.texto)}</button></div>`,
+            )
+            .join('')}`
+        : '';
+      return `<div class="tool-form lt-rutas-panel"><div class="tool-label">Niveles</div>${niveles}${bloques}${sinUbicar}</div>`;
+    }
 
     function htmlHerramientas() {
       const h = historiaActual();
@@ -2699,13 +4454,13 @@
         <button type="button" class="small ghost lt-ir-ultima" data-act="tl-ultima">${icoChico('calendar-clock')}Ir a la última fecha</button>
         <span class="tool-label">Vista</span>
         <div class="seg-group">${seg('tl-vista', 'crono', 'Cronológica', tl.vista)}${seg('tl-vista', 'flujo', 'Flujo', tl.vista)}</div>
-        <div class="seg-group">${seg('tl-orientacion', 'h', 'Horizontal', 'h')}${seg('tl-orientacion', 'v', 'Vertical', 'h')}</div>
+        <div class="seg-group">${seg('tl-orientacion', 'h', 'Horizontal', tl.orientacion)}${seg('tl-orientacion', 'v', 'Vertical', tl.orientacion)}</div>
         <span class="tool-label">Historia</span>
-        <select class="select" autocomplete="off" data-ui="tl-historia">${indiceActual().historias.map((x) => opt(x.nombre, x.nombre, tl.historia)).join('')}${opt('todas', 'Todas (parte 2)', tl.historia)}</select>
+        <select class="select" autocomplete="off" data-ui="tl-historia">${indiceActual().historias.map((x) => opt(x.nombre, x.nombre, tl.historia)).join('')}${opt('todas', 'Todas', tl.historia)}</select>
         <span class="tool-label">Ver como (ruta actual)</span>
         <select class="select" autocomplete="off" data-ui="tl-ruta">${rutas.map((r) => opt(r.clave, r.nombre, tl.rutaActual)).join('')}</select>
         <span class="tool-label">Las demás</span>
-        <select class="select" autocomplete="off" data-ui="tl-demas">${opt('mostrar', 'Mostrar', tl.lasDemas)}${opt('atenuar', 'Atenuar', tl.lasDemas)}${opt('ocultar', 'Ocultar (parte 2)', tl.lasDemas)}</select>
+        <select class="select" autocomplete="off" data-ui="tl-demas">${opt('mostrar', 'Mostrar', tl.lasDemas)}${opt('atenuar', 'Atenuar', tl.lasDemas)}${opt('ocultar', 'Ocultar', tl.lasDemas)}</select>
         <span class="tool-label">Eje</span>
         <select class="select" autocomplete="off" data-ui="tl-eje">${C.calendarios.map((c) => opt(c.code, c.name, tl.eje)).join('')}</select>
         <span class="tool-label">Zoom</span>
@@ -2717,18 +4472,16 @@
       const mostrar = `<div class="tool-form">
         <span class="tool-label">Pistas</span>
         <div class="checks lt-checks">${chk('eras', 'Eras')}${chk('sucesos', 'Sucesos')}${chk('vidas', 'Vidas')}${chk('otras', 'Otras fechas')}${chk('calendario', 'Calendario')}</div>
-        <div class="checks lt-checks">${chk('todasLasVidas', 'Todas las vidas')}${chk('cumpleanos', 'Cumpleaños', ' <span class="muted">(parte 2)</span>')}${chk('descartadas', 'Descartadas')}</div>
+        <div class="checks lt-checks">${chk('todasLasVidas', 'Todas las vidas')}${chk('cumpleanos', 'Cumpleaños')}${chk('descartadas', 'Descartadas')}</div>
         <div class="checks lt-checks">${chk('conectores', 'Conectores')}${chk('ordenEscritura', 'Orden de escritura')}</div>
         <div class="checks lt-checks">${chk('tiempoMuerto', 'Ocultar tiempo muerto')}${chk('minimapa', 'Minimapa')}</div>
       </div>`;
-      const pend = (t) => `<p class="pop-note">${esc(t)}</p>`;
-      const listaRutas = rutas.map((r) => `<div class="lt-ruta-fila" style="padding-left:${(r.nivel - 1) * 12}px"><span class="lt-punto" style="background:${r.color}"></span>${esc(r.nombre)}${r.eventos.length ? '' : ' <span class="muted">· sin eventos</span>'}${r.estado === 'proposal' ? ' <span class="muted">· propuesta</span>' : ''}</div>`).join('');
       return `<div class="tools-body" data-scroll="herramientas">
         ${contenedor('tl-vista', 'Vista', vista)}
         ${contenedor('tl-mostrar', 'Mostrar', mostrar)}
-        ${contenedor('tl-resaltar', 'Resaltar', pend('Elegir fichas y resaltar sus eventos se ve en la parte 2 de la maqueta (#tl-resaltar).'))}
-        ${contenedor('tl-rutas', `Rutas (${rutas.length})`, `${listaRutas}${pend('Ocultar, ordenar, líneas y «Sin ubicar»: parte 2 (#tl-rutas, #tl-sin-ubicar).')}`)}
-        ${contenedor('tl-diseno', 'Diseño', `<div class="lt-ruta-fila"><b>${tl.vista === 'flujo' ? 'Flujo' : 'Metro'}</b> <span class="muted">· de fábrica</span></div>${pend('Las miniaturas, «Duplicar y ajustar…» y los presets: parte 3 (#tl-disenos).')}`)}
+        ${contenedor('tl-resaltar', `Resaltar${tl.resaltar.length ? ` (${tl.resaltar.length})` : ''}`, htmlResaltar())}
+        ${contenedor('tl-rutas', `Rutas (${historiasQueSeVen().reduce((s, x) => s + [...x.rutas.values()].filter((r) => r.desde !== null || r.eventos.length).length, 0)})`, htmlRutas())}
+        ${contenedor('tl-diseno', 'Diseño', htmlDiseno())}
       </div>`;
     }
 
@@ -2742,42 +4495,322 @@
 
     // Los interruptores de las preguntas de esta pantalla, en la barra de la maqueta.
     function htmlBarra() {
-      return tl.relevantes
+      const preguntas = tl.relevantes
         .map((n) => {
           const q = PREGUNTAS[n];
           return `<span class="lt-pregunta" title="${esc(q.texto)} (camino a: lo que recomienda Claude)"><span class="lt-pregunta-n">P${n}</span><button type="button" data-act="tl-pregunta" data-n="${n}" data-valor="a" aria-pressed="${tl.preguntas[n] === 'a'}">${esc(q.a)}</button><button type="button" data-act="tl-pregunta" data-n="${n}" data-valor="b" aria-pressed="${tl.preguntas[n] === 'b'}">${esc(q.b)}</button></span>`;
         })
         .join('');
+      const atajos = ATAJOS[tl.pantalla] ? `<span class="lt-pregunta" title="Atajos de esta pantalla de la maqueta">${ATAJOS[tl.pantalla]()
+        .map((a) => `<button type="button" data-act="tl-atajo" data-que="${a.que}" data-valor="${esc(a.valor)}" aria-pressed="${a.activo}">${esc(a.texto)}</button>`)
+        .join('')}</span>` : '';
+      return preguntas + atajos;
     }
 
-    // «Ver archivo»: lo que guardaría `local/ui.json › timeline` (🔧 la forma; el detalle es de la parte 3, #tl-archivo).
-    function htmlArchivo() {
-      const json = {
+    // `local/ui.json › timeline` (4.3): lo que la timeline recuerda de cada persona. Se suman `view` y `detail`, `hiddenTracks`,
+    // `birthdays`, `discarded` y `minimap`, `highlightCards`, `flowZoom`, `foldedStories` y `foldedParts`; lo demás de hoy sigue.
+    function uiTimeline() {
+      const pistas = ['eras', 'sucesos', 'vidas', 'otras', 'calendario'];
+      const rutaFicha = (n) => (api.proyecto().fichas ? Object.keys(api.proyecto().fichas).find((r) => M.nombreDe(r) === n) || n : n);
+      return {
         timeline: {
           story: tl.historia,
           axis: tl.eje,
-          view: tl.vista === 'flujo' ? 'flow' : 'chronological',
-          orientation: 'horizontal',
-          detail: tl.detalle === 'auto' ? 'auto' : tl.detalle,
+          view: tl.vista === 'flujo' ? 'flow' : 'chrono',
+          orientation: tl.orientacion === 'v' ? 'vertical' : 'horizontal',
+          detail: { auto: 'auto', panorama: 'overview', estructura: 'structure', titulos: 'titles', tarjetas: 'cards' }[tl.detalle],
           center: tl.vista === 'crono' && tl.crono.centro !== null ? textoFecha(tl.crono.centro, tl.eje, { hora: true }).replace(/ /g, ' ') : undefined,
-          zoom: tl.vista === 'crono' ? { pxPerDay: Math.round(tl.crono.pxPorDia * 100) / 100 } : { columnWidth: Math.round(tl.flujo.anchoCol) },
+          zoom: { pxPerDay: tl.crono.pxPorDia === null ? undefined : Math.round(tl.crono.pxPorDia * 100) / 100 },
+          flowZoom: tl.flujo.anchoCol === null ? undefined : Math.round(tl.flujo.anchoCol),
           currentRoute: tl.rutaActual,
-          others: tl.lasDemas,
-          tracks: Object.fromEntries(['eras', 'sucesos', 'vidas', 'otras', 'calendario'].map((k) => [k, tl.mostrar[k] ? (tl.plegadas.has(k) ? 'folded' : 'open') : 'hidden'])),
+          others: { mostrar: 'show', atenuar: 'dim', ocultar: 'hide' }[tl.lasDemas],
+          hiddenTracks: pistas.filter((k) => !tl.mostrar[k]),
+          foldedTracks: pistas.filter((k) => tl.mostrar[k] && tl.plegadas.has(k)),
           deadTime: tl.mostrar.tiempoMuerto,
           minimap: tl.mostrar.minimapa,
+          birthdays: tl.mostrar.cumpleanos,
+          discarded: tl.mostrar.descartadas,
+          hiddenRoutes: [...tl.ocultas],
+          hiddenLevels: tl.nivelesOcultos,
+          highlightCards: tl.resaltar.map(rutaFicha),
+          foldedStories: [...tl.historiasPlegadas],
+          foldedParts: [...tl.partesCerradas],
         },
       };
-      return `<div class="file-view" data-scroll="archivo"><div class="file-name">.narralith/local/ui.json</div><p class="file-help">Lo que la timeline recuerda de cada persona (🔧 la forma; la parte 3 de la maqueta, #tl-archivo, trae settings.json y los diseños). Esta parte no escribe nada en el proyecto.</p><pre>${esc(JSON.stringify(json, null, 2))}</pre></div>`;
+    }
+
+    // Un archivo con su nombre, una línea de ayuda y su contenido (el estilo de «Ver archivo»).
+    const bloqueArchivo = (nombre, ayuda, texto) => `<div class="file-name">${esc(nombre)}</div><p class="file-help">${ayuda}</p><pre>${esc(texto)}</pre>`;
+
+    // «Ver archivo»: lo último que escribió una acción y `local/ui.json › timeline`; en #tl-archivo, todo lo de 4.3.
+    function htmlArchivo() {
+      const json = uiTimeline();
+      // Lo último que escribió una acción (3.10): el archivo, el antes y el después, con las líneas que cambian.
+      let escrito = '';
+      if (tl.escrito) {
+        const e = tl.escrito;
+        const antes = new Set(e.antes.split('\n'));
+        const despues = new Set(e.despues.split('\n'));
+        const marcar = (texto, otro, clase) =>
+          texto
+            .split('\n')
+            .map((l) => `<span class="${otro.has(l) ? '' : clase}">${esc(l)}</span>`)
+            .join('\n');
+        escrito = `<div class="file-name">${esc(e.archivo)}</div><p class="file-help"><b>${esc(e.titulo)}</b>${e.nota ? ` · ${esc(e.nota)}` : ''}</p><div class="lt-diff"><div><div class="pop-label">Antes</div><pre>${marcar(e.antes, despues, 'lt-diff-quita')}</pre></div><div><div class="pop-label">Después</div><pre>${marcar(e.despues, antes, 'lt-diff-suma')}</pre></div></div>`;
+      }
+      const ui = bloqueArchivo('.narralith/local/ui.json', `Lo que la timeline recuerda de cada persona.${tl.escrito ? '' : ' Lo que escriben las acciones (clic derecho, diseños) aparece aquí arriba.'}`, jsonTexto(json));
+      return `<div class="file-view" data-scroll="archivo">${escrito}${tl.pantalla === 'tl-archivo' ? htmlArchivoDiseno() : ''}${ui}</div>`;
+    }
+
+    // #tl-archivo (4.3): settings.json › timeline con un diseño propio, un preset y cómo se lee un diseño de hoy.
+    function htmlArchivoDiseno() {
+      const hoy = tl.propios.find((x) => disenoDeHoy(x.raw).hoy);
+      const propio = tl.propios.find((x) => !disenoDeHoy(x.raw).hoy);
+      const settings = bloqueArchivo('.narralith/settings.json', 'Compartido con quien abra el proyecto. <code>design</code> es <code>metro</code>, <code>flow</code>, <code>infographic</code>, <code>compact</code> u <code>own:&lt;nombre&gt;</code>; <code>designs</code> trae los propios; <code>lines</code>, <code>routeOrder</code> y <code>highlights</code> quedan igual.', jsonTexto(settingsTimeline()));
+      const preset = propio ? bloqueArchivo(`data/presets/${propio.nombre}.json`, 'Un preset: el mismo sobre de hoy (<code>kind: timeline</code>); lleva solo el diseño, ni filtros ni líneas ni orden de rutas. «Aplicar» lo agrega como diseño propio con su nombre (o «Nombre (2)»).', sobreDePreset(propio.nombre)) : '';
+      const lectura = hoy
+        ? `<div class="file-name">Cómo se lee un diseño de hoy</div><p class="file-help">«${esc(hoy.nombre)}» está en disco con los campos de hoy y se lee aproximado: <b>${esc(disenoDeHoy(hoy.raw).nota)}</b>. El archivo no se reescribe hasta que se edite ese diseño; sus campos no se borran nunca (regla 6) y al editarlo los nuevos se escriben al lado (un <code>card</code> de hoy, que era un texto, pasa a la lista de campos: 🔧 queda anotado en 4.3).</p><div class="lt-diff"><div><div class="pop-label">En disco (de hoy)</div><pre>${esc(jsonTexto(hoy.raw))}</pre></div><div><div class="pop-label">Cómo se lee</div><pre>${esc(jsonTexto(disenoAArchivo(disenoDeHoy(hoy.raw).diseno)))}</pre></div></div><div><div class="pop-label">Y al editarlo (los de hoy se conservan, los nuevos al lado)</div><pre>${esc(jsonTexto(disenoAArchivo(disenoDeHoy(hoy.raw).diseno, hoy.raw)))}</pre></div>`
+        : '';
+      return `${settings}${preset}${lectura}`;
     }
 
     function html() {
-      return `<div class="lt" data-vista="${tl.vista}" tabindex="0" data-foco="lt" aria-label="Línea de tiempo">
+      return `<div class="lt${esVertical() ? ' vertical' : ''}" data-vista="${tl.vista}" tabindex="0" data-foco="lt" aria-label="Línea de tiempo">
         <div class="lt-nombres" id="lt-nombres"></div>
         <div class="lt-lienzo${tl.vista === 'flujo' ? ' flujo' : ''}" id="lt-lienzo"></div>
         <div class="lt-indicador" title="El nivel de detalle que sale del espacio (3.4)"><span class="muted">Nivel</span> <b id="lt-nivel">—</b></div>
         ${tl.nota ? `<div class="lt-nota maq-note" title="Nota de la maqueta">${esc(tl.nota)}</div>` : ''}
       </div>`;
+    }
+
+    // ── Diseños en Herramientas (3.11): miniaturas con los datos del proyecto, los propios y «Duplicar y ajustar…» ──────
+
+    const miniaturas = new Map();
+    // Un diseño dibujado con el modelo de verdad en un lienzo chico (el SVG se escala solo): mismos datos, misma historia y ruta.
+    function miniatura(dis, n) {
+      const clave = JSON.stringify([dis, tl.historia, tl.eje, tl.rutaActual, tl.preguntas, tl.sinVinculo]);
+      if (miniaturas.has(clave)) return miniaturas.get(clave).replaceAll('@@', `m${n}`);
+      const guardado = { tl, ultimo, met, nums: numerosActuales };
+      // Un lienzo chico (16:10) para que el dibujo se lea al escalarlo; los vertical, más angostos.
+      const W = dis.mode === 'vertical' ? 330 : 440;
+      const H = dis.mode === 'vertical' ? 206 : 275;
+      let svg = '';
+      try {
+        tl = { ...estadoBase(), pantalla: guardado.tl.pantalla, historia: guardado.tl.historia === 'todas' ? 'Obra3' : guardado.tl.historia, eje: guardado.tl.eje, rutaActual: guardado.tl.rutaActual, preguntas: guardado.tl.preguntas, sinVinculo: guardado.tl.sinVinculo, propios: guardado.tl.propios, edicion: { nombre: '', d: dis }, detalle: 'estructura', plegadas: new Set(['eras', 'calendario']), mostrar: { ...estadoBase().mostrar, minimapa: false } };
+        tl.vista = dis.view === 'flow' ? 'flujo' : 'crono';
+        tl.orientacion = dis.mode === 'vertical' ? 'v' : 'h';
+        if (dis.lasDemas === 'hide') {
+          tl.lasDemas = 'ocultar';
+          tl.rutaActual = 'huida';
+        }
+        tl.crono.encuadre = tl.historia === 'Obra3' ? [abs('1.3.530'), abs('23.3.530')] : 'manuscrito';
+        ultimo = null;
+        met = leerMedidas();
+        const p = api.proyecto();
+        const ixx = indiceActual();
+        if (esInfografia()) {
+          const g = modeloInfografia(W, H, true);
+          calcularNumeros(g.lista.map((x) => ({ ev: x.ev, forma: 'normal' })));
+          svg = svgInfografia(g, true);
+        } else if (tl.vista === 'crono' && esVertical()) {
+          const g = modeloCronoV(W, H);
+          calcularNumeros(g.d.items);
+          svg = svgCronoV(g, W, H);
+        } else if (tl.vista === 'crono') {
+          encuadreInicial(W);
+          const d = disponerCrono(p, ixx, estCrono(W, H), met);
+          ultimo = { tipo: 'crono', d, W, H };
+          calcularNumeros(d.items);
+          svg = svgCrono(d, W, H);
+        } else if (esVertical()) {
+          const g = modeloFlujoV(W, H);
+          calcularNumeros(g.d.items);
+          svg = svgFlujoV(g, W, H);
+        } else {
+          encuadreFlujo(W);
+          const d = disponerFlujo(p, ixx, { historia: tl.historia, anchoCol: tl.flujo.anchoCol, panX: 0, panY: 0, ancho: W, alto: H, detalle: tl.detalle, detalleMax: DETALLE_MAX[estilo().detail] || null, preguntas: tl.preguntas, ocultas: tl.ocultas }, met);
+          calcularNumeros(d.items);
+          svg = svgFlujo(d, W, H);
+        }
+      } finally {
+        tl = guardado.tl;
+        ultimo = guardado.ultimo;
+        met = guardado.met;
+        numerosActuales = guardado.nums;
+      }
+      // Sin ids repetidos con el lienzo (los recortes) y sin tamaño fijo.
+      svg = svg.replace(/<svg class="lt-svg([^"]*)" width="\d+" height="\d+"/, '<svg class="lt-svg$1" width="100%" height="100%" preserveAspectRatio="xMidYMin slice"').replaceAll('lt-clip-', 'lt-@@-clip-').replaceAll('lt-desvanece', 'lt-@@-desvanece');
+      miniaturas.set(clave, svg);
+      return svg.replaceAll('@@', `m${n}`);
+    }
+
+    const nombreLibre = (base) => {
+      let nombre = base;
+      for (let i = 2; tl.propios.some((x) => x.nombre === nombre); i++) nombre = `${base.replace(/ \(\d+\)$/, '')} (${i})`;
+      return nombre;
+    };
+    const NOTA_HOY = (raw) => disenoDeHoy(raw).nota;
+
+    function htmlDiseno() {
+      let n = 0;
+      const carta = (id, dis, nombre, pie) => `<div class="${cls('lt-diseno', tl.diseno === id && 'actual')}"><button type="button" class="lt-mini" aria-pressed="${tl.diseno === id}" data-act="tl-diseno" data-valor="${esc(id)}" title="Usar «${esc(nombre)}»"><span class="lt-mini-dibujo lt" aria-hidden="true">${miniatura(dis, n++)}</span><span class="lt-mini-nombre">${esc(nombre)}</span></button>${pie}</div>`;
+      const boton = (act, valor, texto, extra = '') => `<button type="button" class="small ghost" data-act="${act}" data-valor="${esc(valor)}"${extra}>${esc(texto)}</button>`;
+      const fabrica = Object.values(DISENOS_FABRICA)
+        .map((f) => carta(f.id, f, f.nombre, `<div class="lt-diseno-pie">${boton('tl-diseno-duplicar', f.id, 'Duplicar…', ' title="Duplicar y ajustar…: los de fábrica no se editan, se duplican y se ajusta la copia"')}</div>`))
+        .join('');
+      const propios = tl.propios
+        .map((pr) => {
+          const id = `own:${pr.nombre}`;
+          const leido = disenoDeHoy(pr.raw);
+          const nota = leido.hoy ? `<span class="lt-diseno-hoy" title="${esc(leido.nota)}. En disco queda como está hasta que se edita.">de hoy · ${esc(leido.nota)}</span>` : '';
+          const nombre = tl.renombrando === pr.nombre ? `<input class="field lt-diseno-nombre" autocomplete="off" spellcheck="false" data-ui="tl-dis-renombrar" data-nombre="${esc(pr.nombre)}" value="${esc(pr.nombre)}">` : '';
+          const acciones = `<div class="lt-diseno-pie">${nombre}${nota}${boton('tl-diseno-ajustar', pr.nombre, 'Ajustar…')}${boton('tl-diseno-renombrar', pr.nombre, 'Renombrar')}${boton('tl-diseno-borrar', pr.nombre, 'Borrar')}${boton('tl-diseno-preset', pr.nombre, 'Guardar como preset')}${boton('tl-diseno-exportar', pr.nombre, 'Exportar')}</div>`;
+          return carta(id, leido.diseno, pr.nombre, acciones);
+        })
+        .join('');
+      return `<div class="tool-form lt-disenos"><div class="lt-minis">${fabrica}</div><span class="tool-label">Propios</span>${propios ? `<div class="lt-minis propios">${propios}</div>` : '<p class="pop-note">Todavía no hay diseños propios: duplica uno de fábrica.</p>'}<div class="lt-diseno-acciones">${boton('tl-diseno-duplicar', tl.diseno, 'Duplicar y ajustar…', ' title="Duplica el diseño elegido y abre sus opciones"')}${boton('tl-diseno-importar', '', 'Importar…', ' title="Aplicar un preset: se agrega como diseño propio"')}</div></div>`;
+    }
+
+    // La ventana flotante de «Duplicar y ajustar…» (3.11): las opciones del diseño; el lienzo hace de vista previa en vivo.
+    function htmlVentanaDiseno(W) {
+      const e = tl.edicion;
+      if (!e) return '';
+      const d = e.d;
+      const ancho = 296;
+      const left = Math.max(6, W - ancho - 14);
+      const seg = (campo, v, t) => `<button type="button" class="seg" aria-pressed="${d[campo] === v}" data-act="tl-diseno-campo" data-campo="${campo}" data-valor="${v}">${t}</button>`;
+      const sel = (campo, opciones) => `<select class="select" autocomplete="off" data-ui="tl-dis" data-campo="${campo}">${opciones.map(([v, t]) => `<option value="${v}"${d[campo] === v ? ' selected' : ''}>${t}</option>`).join('')}</select>`;
+      const chk = (sub, t) => `<label class="check"><input type="checkbox" data-ui="tl-dis" data-campo="card" data-sub="${sub}"${d.card.includes(sub) ? ' checked' : ''}> ${t}</label>`;
+      const fila = (t, c) => `<div class="lt-ventana-fila"><span class="tool-label">${t}</span>${c}</div>`;
+      const nota = e.rawPrevio ? `<p class="pop-note">Es un diseño de hoy: sus campos (${Object.keys(e.rawPrevio).filter((k) => !CLAVES_DISENO.includes(k)).join(', ') || 'ninguno más'}) se conservan en el archivo; los nuevos se escriben al lado.</p>` : '';
+      return `<div class="lt-ventana pop" data-pop style="left:${n2(left)}px;top:${n2(10)}px;width:${ancho}px">
+        <div class="pop-title">${esc(e.nombre)} <span class="muted">· ajustar</span></div>
+        ${fila('Vista', `<div class="seg-group">${seg('view', 'chrono', 'Cronológica')}${seg('view', 'flow', 'Flujo')}</div>`)}
+        ${fila('Orientación', `<div class="seg-group">${seg('mode', 'horizontal', 'Horizontal')}${seg('mode', 'vertical', 'Vertical')}</div>`)}
+        ${fila('Detalle máximo', sel('detail', [['overview', 'Panorama'], ['structure', 'Estructura'], ['titles', 'Títulos'], ['cards', 'Tarjetas']]))}
+        ${fila('Nodo', `<div class="seg-group">${seg('node', 'dot', 'Punto')}${seg('node', 'circle', 'Círculo')}${seg('node', 'numbered', 'Numerado')}${seg('node', 'diamond', 'Rombo')}</div>`)}
+        ${fila('Campos de la tarjeta', `<div class="checks lt-checks">${chk('image', 'Imagen')}${chk('date', 'Fecha y hora')}${chk('place', 'Lugar')}${chk('present', 'Presentes')}${chk('firstLine', 'Primera línea')}${chk('file', 'Archivo')}${chk('number', 'Número')}</div>`)}
+        ${fila('Color según', sel('colorBy', [['route', 'Ruta'], ['character', 'Personaje'], ['folder', 'Carpeta'], ['one', 'Uno solo']]))}
+        ${fila('Conector de paradas', `<div class="seg-group">${seg('connector', 'solid', 'Recto')}${seg('connector', 'dotted', 'Punteado')}${seg('connector', 'none', 'Ninguno')}</div>`)}
+        ${fila('Pistas de contexto', `<div class="seg-group">${seg('tracks', 'top', 'Arriba')}${seg('tracks', 'bottom', 'Abajo')}</div>`)}
+        <div class="lt-ventana-fila"><label class="check"><input type="checkbox" data-ui="tl-dis" data-campo="eraBackground"${d.eraBackground ? ' checked' : ''}> Fondo de eras</label></div>
+        ${fila('Densidad', `<div class="seg-group">${seg('density', 'comfortable', 'Cómoda')}${seg('density', 'compact', 'Compacta')}</div>`)}
+        ${nota}
+        <p class="pop-note">Cada cambio se guarda al momento en <code>settings.json</code>.</p>
+        <div class="pop-buttons left"><button type="button" class="small" data-act="tl-diseno-cerrar">Listo</button><button type="button" class="small ghost" data-act="tl-diseno-archivo">Ver archivo</button></div>
+      </div>`;
+    }
+
+    // Aplica a la pantalla la vista y la orientación de un diseño (el modo viene con el diseño; el botón de Vista lo cambia solo para cada persona).
+    function aplicarVistaDeDiseno(d) {
+      tl.vista = d.view === 'flow' && tl.historia !== 'todas' ? 'flujo' : 'crono';
+      tl.orientacion = d.mode === 'vertical' ? 'v' : 'h';
+      tl.flujo = { anchoCol: null, panX: 0, panY: 0 };
+      tl.vert.panX = 0;
+      tl.previa = null;
+      tl.menu = null;
+      tl.detalle = 'auto';
+      ultimo = null;
+      met = null;
+    }
+    function aplicarDiseno(id) {
+      const antes = disenoPorId(tl.diseno);
+      tl.diseno = id;
+      tl.edicion = null;
+      const d = disenoPorId(id);
+      if (d.view === 'flow' && tl.historia === 'todas') {
+        tl.historia = 'Obra3';
+        tl.rutaActual = 'principal';
+      }
+      if (d.lasDemas === 'hide') {
+        tl.lasDemas = 'ocultar';
+        tl.rutaActual = 'huida';
+      } else if (antes.lasDemas === 'hide') tl.lasDemas = 'mostrar';
+      aplicarVistaDeDiseno(d);
+    }
+    // Lo que se escribió, sin abrir «Ver archivo» (los cambios de la ventana se guardan al momento y el botón lo abre).
+    function anotarEscrito(titulo, antes, nota = '') {
+      tl.escrito = { titulo, archivo: '.narralith/settings.json', antes, despues: jsonTexto(settingsTimeline()), nota };
+    }
+    function abrirEdicion(nombre) {
+      const pr = tl.propios.find((x) => x.nombre === nombre);
+      if (!pr) return;
+      const { diseno } = disenoDeHoy(pr.raw);
+      tl.diseno = `own:${nombre}`;
+      aplicarVistaDeDiseno(diseno);
+      tl.edicion = { nombre, d: diseno, rawPrevio: disenoDeHoy(pr.raw).hoy ? pr.raw : null };
+      api.render();
+    }
+    function duplicarDiseno(id) {
+      const base = disenoPorId(id);
+      const nombre = nombreLibre(`${base.nombre || 'Diseño'} (copia)`);
+      const antes = jsonTexto(settingsTimeline());
+      const d = disenoNormal(base);
+      tl.propios.push({ nombre, raw: disenoAArchivo(d) });
+      tl.diseno = `own:${nombre}`;
+      aplicarVistaDeDiseno(d);
+      tl.edicion = { nombre, d, rawPrevio: null };
+      anotarEscrito('Duplicar diseño', antes, `Copia de «${base.nombre || 'Diseño'}».${base.soloEras ? ' «Solo la pista de eras» es de fábrica: la copia no lo lleva.' : ''}${base.lasDemas ? ' «Las demás: ocultar» no es del diseño: la copia no lo lleva.' : ''}`);
+      api.render();
+    }
+    function ajustarDiseno(campo, valor, sub) {
+      const e = tl.edicion;
+      if (!e) return;
+      const antes = jsonTexto(settingsTimeline());
+      if (campo === 'card') e.d.card = CAMPOS_TARJETA.filter((c) => (c === sub ? valor : e.d.card.includes(c)));
+      else e.d[campo] = valor;
+      const pr = tl.propios.find((x) => x.nombre === e.nombre);
+      if (pr) pr.raw = disenoAArchivo(e.d, e.rawPrevio);
+      if (campo === 'view' || campo === 'mode') aplicarVistaDeDiseno(e.d);
+      if (campo === 'density') met = null;
+      if (campo === 'detail') tl.detalle = 'auto';
+      anotarEscrito('Ajustar diseño', antes, e.rawPrevio ? 'Los campos de hoy se conservan; los nuevos se escriben al lado.' : '');
+      api.render();
+    }
+    function renombrarDiseno(viejo, nuevo) {
+      tl.renombrando = null;
+      if (!nuevo || nuevo === viejo) return api.render();
+      if (tl.propios.some((x) => x.nombre === nuevo)) {
+        aviso(`Ya hay un diseño llamado «${nuevo}».`);
+        return api.render();
+      }
+      const antes = jsonTexto(settingsTimeline());
+      const pr = tl.propios.find((x) => x.nombre === viejo);
+      pr.nombre = nuevo;
+      if (tl.diseno === `own:${viejo}`) tl.diseno = `own:${nuevo}`;
+      if (tl.edicion && tl.edicion.nombre === viejo) tl.edicion.nombre = nuevo;
+      escribir('Renombrar diseño', '.narralith/settings.json', antes, jsonTexto(settingsTimeline()));
+    }
+    function borrarDiseno(nombre) {
+      const antes = jsonTexto(settingsTimeline());
+      tl.propios = tl.propios.filter((x) => x.nombre !== nombre);
+      if (tl.diseno === `own:${nombre}`) aplicarDiseno('metro');
+      if (tl.edicion && tl.edicion.nombre === nombre) tl.edicion = null;
+      escribir('Borrar diseño', '.narralith/settings.json', antes, jsonTexto(settingsTimeline()), tl.diseno === 'metro' ? 'Si estaba en uso, se vuelve a Metro.' : '');
+    }
+    // Preset y exportar (✅ §7.3, 🔧 §7.6): el mismo sobre, que lleva solo el diseño (ni filtros, ni líneas, ni orden de rutas).
+    function sobreDePreset(nombre) {
+      const pr = tl.propios.find((x) => x.nombre === nombre);
+      return jsonTexto({ kind: 'timeline', name: nombre, data: { design: disenoAArchivo(disenoDeHoy(pr.raw).diseno) } });
+    }
+    function importarPreset() {
+      const nombre = nombreLibre('Capítulos en vertical');
+      const antes = jsonTexto(settingsTimeline());
+      const d = disenoNormal({ view: 'flow', mode: 'vertical', detail: 'titles', node: 'numbered', card: ['date', 'present'], colorBy: 'folder', density: 'compact' });
+      tl.propios.push({ nombre, raw: disenoAArchivo(d) });
+      tl.diseno = `own:${nombre}`;
+      aplicarVistaDeDiseno(d);
+      escribir('Aplicar preset', '.narralith/settings.json', antes, jsonTexto(settingsTimeline()), `El preset «Capítulos en vertical» se agrega al proyecto como diseño propio (si ya hay uno con ese nombre, «Nombre (2)») y se elige; no borra los demás.`);
+    }
+
+    // ── La columna plegada de Herramientas (3.12): Ir a la última fecha, Todo, Vista y Detalle ──
+    function htmlRail() {
+      const b = (icono, texto, act, extra = '') => `<button type="button" class="lt-rail-btn" title="${esc(texto)}" aria-label="${esc(texto)}" data-act="${act}"${extra}>${icoChico(icono)}<span class="lt-rail-txt">${esc(texto.replace('Ir a la última fecha', 'Última'))}</span></button>`;
+      const op = (act, valor, texto, activo) => `<button type="button" class="lt-menu-item" aria-pressed="${activo}" data-act="${act}" data-valor="${valor}">${esc(texto)}</button>`;
+      let flotante = '';
+      if (tl.railMenu === 'vista') flotante = `<div class="lt-rail-menu pop" data-pop style="top:150px"><div class="lt-menu-cab">Vista</div>${op('tl-vista', 'crono', 'Cronológica', tl.vista === 'crono')}${op('tl-vista', 'flujo', 'Flujo', tl.vista === 'flujo')}<div class="lt-menu-sep"></div>${op('tl-orientacion', 'h', 'Horizontal', tl.orientacion === 'h')}${op('tl-orientacion', 'v', 'Vertical', tl.orientacion === 'v')}</div>`;
+      else if (tl.railMenu === 'detalle') flotante = `<div class="lt-rail-menu pop" data-pop style="top:198px"><div class="lt-menu-cab">Detalle</div>${[['auto', 'Automático'], ...NIVELES.map((n) => [n, NIVEL_NOMBRE[n]])].map(([v, t]) => op('tl-detalle-rail', v, t, tl.detalle === v)).join('')}</div>`;
+      return `<div class="lt-rail" data-scroll="herramientas"><button type="button" class="lt-rail-btn" title="Abrir Herramientas" aria-label="Abrir Herramientas" data-act="tl-herr-plegar">${icoChico('panel-right-open')}</button><div class="lt-rail-sep"></div>${b('calendar-clock', 'Ir a la última fecha', 'tl-ultima')}${b('focus', 'Todo', 'tl-preset', ' data-valor="todo"')}${b('layers', 'Vista', 'tl-rail-menu', ' data-valor="vista"')}${b('list-filter', 'Detalle', 'tl-rail-menu', ' data-valor="detalle"')}${flotante}</div>`;
     }
 
     // ── Pantallas ──
@@ -2789,12 +4822,15 @@
       nivelAnterior = null;
       ixDe = null;
       if (PREPARAR[id]) PREPARAR[id]();
+      // Donde la pantalla muestra Rutas o Resaltar, Vista y Mostrar abren plegados (para que se vea sin bajar).
+      const PLEGAR = { 'tl-rutas': ['tl-vista', 'tl-mostrar'], 'tl-sin-ubicar': ['tl-vista', 'tl-mostrar'], 'tl-resaltar': ['tl-vista', 'tl-mostrar'], 'tl-disenos': ['tl-vista', 'tl-mostrar', 'tl-resaltar', 'tl-rutas'] };
+      if (api.plegar) for (const c of ['tl-vista', 'tl-mostrar', 'tl-resaltar', 'tl-rutas', 'tl-diseno']) api.plegar(c, (PLEGAR[id] || []).includes(c));
     }
 
     // ── Interacción ──
 
     function zoomEn(factor, mx) {
-      if (!ultimo) return;
+      if (!ultimo || ultimo.tipo === 'info') return;
       if (ultimo.tipo === 'crono') {
         const d = ultimo.d;
         const x = mx === undefined ? ultimo.W / 2 : mx;
@@ -2867,7 +4903,7 @@
         const x = ultimo.d.X(ev.ancla);
         if (x < 60 || x > ultimo.W - 60) tl.crono.centro = ev.ancla;
         const it = ultimo.d.items.find((i) => i.ev.id === ev.id);
-        if (it && (it.y < ultimo.d.yCarriles + 20 || it.y > ultimo.H - 30)) tl.crono.panY = Math.max(0, tl.crono.panY + it.y - (ultimo.d.yCarriles + ultimo.H) / 2);
+        if (it && !ultimo.V && (it.y < ultimo.d.yCarriles + 20 || it.y > ultimo.H - 30)) tl.crono.panY = Math.max(0, tl.crono.panY + it.y - (ultimo.d.yCarriles + ultimo.H) / 2);
       }
     }
 
@@ -2907,7 +4943,9 @@
       } else if (ev.key === '-') {
         zoomEn(1 / 1.4);
       } else if (ev.key === 'Escape') {
-        if (tl.previa) tl.previa = null;
+        if (tl.menu) tl.menu = null;
+        else if (tl.dialogo) tl.dialogo = null;
+        else if (tl.previa) tl.previa = null;
         else if (tl.medidor) tl.medidor = null;
         else return;
       } else return;
@@ -2918,17 +4956,52 @@
 
     // Arrastrar mueve; sobre la regla o con Mayús, mide. Un clic sin mover abre o acerca.
     let arrastre = null;
+    // Arrastrar el nombre de una fila en la columna (3.7): { historia, fila, y0, dy }.
+    let filaArrastre = null;
+    // Arrastrar el borde de abajo de la zona de contexto (3.6): { y0, alto0 }.
+    let arrastreZona = null;
     function alBajar(ev) {
+      if (ev.button === 0) {
+        const nombre = ev.target.closest('#lt-nombres [data-fila-arrastre]');
+        if (nombre) {
+          const [historia, fila] = nombre.dataset.filaArrastre.split('|');
+          filaArrastre = { historia, fila: Number(fila), y0: ev.clientY, dy: 0, movido: false };
+          ev.preventDefault();
+          return;
+        }
+      }
       const caja = ev.target.closest('#lt-lienzo');
-      if (!caja || ev.button !== 0 || ev.target.closest('.lt-previa, .lt-tarjeta button')) return;
+      if (!caja || ev.button !== 0 || ev.target.closest('.lt-previa, .lt-tarjeta button, .lt-menu, .lt-dialogo, .lt-ventana')) return;
+      // El borde de abajo de la zona de contexto: arrastrarlo cambia su alto máximo.
+      if (ev.target.closest('[data-lt="zona-borde"]') && ultimo && ultimo.tipo === 'crono') {
+        arrastreZona = { y0: ev.clientY, alto0: ultimo.d.altoPistas };
+        ev.preventDefault();
+        return;
+      }
+      // Un clic fuera del menú lo cierra; con «Medir desde aquí», el clic fija la medida.
+      if (tl.menu) {
+        tl.menu = null;
+        pedirDibujo();
+      }
+      if (tl.medidor && tl.medidor.siguiendo) {
+        tl.medidor.siguiendo = false;
+        aviso('Medida fijada. Esc la quita.');
+        pedirDibujo();
+        ev.preventDefault();
+        return;
+      }
       const raiz = document.querySelector('.lt');
       if (raiz) raiz.focus({ preventScroll: true });
       const rect = caja.getBoundingClientRect();
-      const x = ev.clientX - rect.left;
+      // En vertical, el eje del tiempo es y (descontada la fila de nombres) y la regla y el minimapa están a la derecha.
+      const V = esVertical() && ultimo && ultimo.V ? ultimo.V : null;
+      const x = V ? ev.clientY - rect.top - V.Hn : ev.clientX - rect.left;
       const y = ev.clientY - rect.top;
-      const enMini = ultimo && ultimo.tipo === 'crono' && tl.mostrar.minimapa && y >= met.regla && y <= met.regla + met.minimapa;
-      const mide = ultimo && ultimo.tipo === 'crono' && (y < met.regla || (ev.shiftKey && !ev.target.closest('[data-lt^="item:"]')));
-      arrastre = { x0: ev.clientX, y0: ev.clientY, rect, movido: false, mide, enMini, centro: tl.crono.centro, panY: tl.vista === 'crono' ? tl.crono.panY : tl.flujo.panY, panX: tl.flujo.panX, abs0: mide && ultimo ? ultimo.d.map.deU(ultimo.d.u0 + x) : null, objetivo: ev.target, shift: ev.shiftKey };
+      const cx = ev.clientX - rect.left;
+      const enMini = ultimo && ultimo.tipo === 'crono' && tl.mostrar.minimapa && (V ? cx >= rect.width - met.minimapa : y >= met.regla && y <= met.regla + met.minimapa);
+      const enRegla = V ? cx >= V.xr && cx < rect.width - (tl.mostrar.minimapa ? met.minimapa : 0) : y < met.regla;
+      const mide = ultimo && ultimo.tipo === 'crono' && (enRegla || (ev.shiftKey && !ev.target.closest('[data-lt^="item:"]')));
+      arrastre = { x0: ev.clientX, y0: ev.clientY, rect, movido: false, mide, enMini, centro: tl.crono.centro, panY: tl.vista === 'crono' ? tl.crono.panY : tl.flujo.panY, panX: tl.flujo.panX, pv: tl.vert.panX, vert: Boolean(V), hn: V ? V.Hn : 0, abs0: mide && ultimo ? ultimo.d.map.deU(ultimo.d.u0 + x) : null, objetivo: ev.target, shift: ev.shiftKey };
       if (enMini) moverMini(x);
       ev.preventDefault();
     }
@@ -2941,22 +5014,49 @@
     }
     function alMover(ev) {
       const caja = document.getElementById('lt-lienzo');
+      if (arrastreZona) {
+        tl.altoZona = Math.max(0, Math.round(arrastreZona.alto0 + ev.clientY - arrastreZona.y0));
+        pedirDibujo();
+        return;
+      }
+      if (filaArrastre) {
+        filaArrastre.dy = ev.clientY - filaArrastre.y0;
+        if (Math.abs(filaArrastre.dy) > 3) filaArrastre.movido = true;
+        pedirDibujo();
+        return;
+      }
+      if (tl.medidor && tl.medidor.siguiendo && caja && ultimo && ultimo.tipo === 'crono') {
+        const r0 = caja.getBoundingClientRect();
+        const x = ultimo.V ? ev.clientY - r0.top - ultimo.V.Hn : ev.clientX - r0.left;
+        tl.medidor.b = ultimo.d.map.deU(ultimo.d.u0 + x);
+        pedirDibujo();
+      }
       if (arrastre) {
         const dx = ev.clientX - arrastre.x0;
         const dy = ev.clientY - arrastre.y0;
         if (!arrastre.movido && Math.hypot(dx, dy) < 4) return;
         arrastre.movido = true;
+        // A lo largo del tiempo (o del orden) y a lo ancho de los carriles: en vertical, y y x.
+        const along = arrastre.vert ? ev.clientY - arrastre.rect.top - arrastre.hn : ev.clientX - arrastre.rect.left;
         if (arrastre.enMini) {
-          moverMini(ev.clientX - arrastre.rect.left);
+          moverMini(along);
           return;
         }
         if (arrastre.mide) {
-          const x = ev.clientX - arrastre.rect.left;
-          tl.medidor = { a: arrastre.abs0, b: ultimo.d.map.deU(ultimo.d.u0 + x) };
+          tl.medidor = { a: arrastre.abs0, b: ultimo.d.map.deU(ultimo.d.u0 + along) };
           pedirDibujo();
           return;
         }
-        if (tl.vista === 'crono') {
+        if (ultimo && ultimo.tipo === 'info') {
+          tl.flujo.panY = Math.max(0, arrastre.panY - dy);
+        } else if (arrastre.vert) {
+          // Vertical: el tiempo (o el orden) baja con y; los carriles se desplazan de lado con x.
+          if (tl.vista === 'crono') {
+            const d = ultimo.d;
+            tl.crono.centro = d.map.deU(d.map.aU(arrastre.centro) - dy);
+          } else tl.flujo.panX = arrastre.panX - dy;
+          tl.vert.panX = Math.max(0, arrastre.pv - dx);
+        } else if (tl.vista === 'crono') {
           const d = ultimo.d;
           tl.crono.centro = d.map.deU(d.map.aU(arrastre.centro) - dx);
           tl.crono.panY = Math.max(0, arrastre.panY - dy);
@@ -2984,7 +5084,7 @@
         else if (v.startsWith('carril:')) nuevo = { tipo: 'carril', id: v.slice(7) };
         else if (v.startsWith('racimo:')) nuevo = { tipo: 'racimo', id: v.slice(7) };
       }
-      const cursor = dentro && ultimo && ultimo.tipo === 'crono' && ev.clientY - rect.top > met.regla ? ev.clientX - rect.left : null;
+      const cursor = dentro && ultimo && ultimo.tipo === 'crono' ? (ultimo.V ? (ev.clientX - rect.left < ultimo.V.xr && ev.clientY - rect.top > ultimo.V.Hn ? ev.clientY - rect.top - ultimo.V.Hn : null) : ev.clientY - rect.top > met.regla ? ev.clientX - rect.left : null) : null;
       const cambia = JSON.stringify(nuevo) !== JSON.stringify(tl.hover);
       if (cambia) tl.hover = nuevo;
       if (cambia || cursor !== tl.cursor) {
@@ -2992,7 +5092,27 @@
         pedirDibujo();
       }
     }
+    // Soltar el nombre arrastrado: la fila va donde quedó su centro (entre las filas de su historia).
+    function soltarFila() {
+      const f = filaArrastre;
+      filaArrastre = null;
+      if (!f.movido || !ultimo || ultimo.tipo !== 'crono') return pedirDibujo();
+      const b = ultimo.d.bloques.find((x) => x.historia === f.historia);
+      if (!b || b.modo !== 'normal') return pedirDibujo();
+      const yNuevo = b.filas[f.fila].yLinea + f.dy;
+      let destino = 0;
+      b.filas.forEach((fl, i) => {
+        if (yNuevo > fl.yLinea - fl.alto / 2) destino = i;
+      });
+      tl.orden = { ...tl.orden, [f.historia]: moverFila({ fila: b.fila, n: b.n }, f.fila, destino) };
+      api.render();
+    }
     function alSoltar(ev) {
+      if (arrastreZona) {
+        arrastreZona = null;
+        return;
+      }
+      if (filaArrastre) return soltarFila();
       if (!arrastre) return;
       const a = arrastre;
       arrastre = null;
@@ -3002,12 +5122,27 @@
       }
       const el = a.objetivo.closest('[data-lt]');
       const v = el ? el.dataset.lt : '';
+      if (v.startsWith('munon:')) {
+        // Un muñón: con la línea recta, la opción pasa a ser la ruta actual; con «(oculta)», la ruta se vuelve a mostrar.
+        const [, k, tipo] = v.slice(6).split('|');
+        if (tipo === 'opcion') {
+          tl.rutaActual = k;
+          aviso(`Ruta actual: ${historiaActual().rutas.get(k).nombre}.`);
+        } else {
+          tl.ocultas = new Set([...tl.ocultas].filter((x) => x !== k));
+          const r = historiaActual().rutas.get(k);
+          tl.nivelesOcultos = tl.nivelesOcultos.filter((n) => !r || n !== r.nivel);
+        }
+        api.render();
+        return;
+      }
+      if (v.startsWith('ver-eje:')) return verConEje(v.slice(8));
       if (v.startsWith('item:') || v.startsWith('fitem:')) {
         const evId = el.dataset.ev || (ultimo.d.items.find((it) => it.clave === v.slice(5)) || {}).ev?.id;
         if (!evId) return;
-        const e = historiaActual().eventos.find((x) => x.id === evId);
+        const e = (eventoPorId(evId) || {}).ev;
         if (a.shift && tl.foco && e && e.ancla !== null) {
-          const otro = historiaActual().eventos.find((x) => x.id === tl.foco);
+          const otro = (eventoPorId(tl.foco) || {}).ev;
           if (otro && otro.ancla !== null) tl.medidor = { a: otro.ancla, b: e.ancla };
         } else {
           tl.previa = evId;
@@ -3030,6 +5165,8 @@
         if (it) centrarEn(it.abs);
       } else if (v.startsWith('ctx:')) {
         const c = (ctxTodo || []).find((x) => x.id === v.slice(4));
+        // Una etiqueta de «Vigente» abre la ficha (3.6).
+        if (c && el.dataset.vig && c.ruta) return api.abrirFicha(c.ruta);
         if (c && c.tipo === 'suceso' && c.hijas && c.hijas.length) {
           if (tl.partesCerradas.has(c.ruta)) tl.partesCerradas.delete(c.ruta);
           else tl.partesCerradas.add(c.ruta);
@@ -3042,11 +5179,26 @@
     }
     function alRueda(ev) {
       const caja = ev.target.closest('#lt-lienzo');
-      if (!caja) return;
+      if (!caja || ev.target.closest('.lt-ventana')) return;
       ev.preventDefault();
       const rect = caja.getBoundingClientRect();
+      // Sobre la zona de contexto, si las pistas no caben, la rueda las desplaza (con Ctrl, acerca o aleja igual).
+      const d = ultimo && ultimo.tipo === 'crono' ? ultimo.d : null;
+      const y = ev.clientY - rect.top;
+      const V = ultimo && ultimo.V && ultimo.tipo !== 'info' ? ultimo.V : null;
+      // La Infografía no hace zoom: la rueda la recorre.
+      if (ultimo && ultimo.tipo === 'info') {
+        tl.flujo.panY = Math.max(0, tl.flujo.panY + ev.deltaY);
+        pedirDibujo();
+        return;
+      }
+      if (d && !V && !ev.ctrlKey && d.contenidoPistas > d.altoVis && y >= d.yPistas && y < d.yPistas + d.altoVis) {
+        tl.panPistas = Math.max(0, Math.min(d.contenidoPistas - d.altoVis, d.panPistas + ev.deltaY));
+        pedirDibujo();
+        return;
+      }
       const f = Math.exp(-ev.deltaY * 0.0016);
-      zoomEn(f, ev.clientX - rect.left);
+      zoomEn(f, V ? y - V.Hn : ev.clientX - rect.left);
     }
     function alSalir(ev) {
       if (!ev.relatedTarget || !ev.relatedTarget.closest || !ev.relatedTarget.closest('.lt')) {
@@ -3057,7 +5209,51 @@
         }
       }
     }
+    // «Ver con su eje» (3.8): el eje pasa al calendario de esa historia.
+    function verConEje(codigo) {
+      tl.eje = codigo;
+      tl.crono = { pxPorDia: null, centro: null, panY: 0, encuadre: 'todo' };
+      // El dibujo anterior es del otro eje: sus tramos no sirven para encuadrar.
+      ultimo = null;
+      tl.menu = null;
+      aviso(`Eje: ${calendario(codigo).nombre}.`);
+      api.render();
+    }
+
+    // Clic derecho (3.10): en un evento, en el nombre de una ruta, en un elemento del contexto o en el lienzo vacío.
+    function alMenuContextual(ev) {
+      const caja = document.getElementById('lt-lienzo');
+      if (!caja || !ev.target.closest('#lt-lienzo, #lt-nombres') || ev.target.closest('.lt-menu, .lt-dialogo, .lt-ventana')) return;
+      ev.preventDefault();
+      const rect = caja.getBoundingClientRect();
+      const x = ev.clientX - rect.left;
+      const y = ev.clientY - rect.top;
+      const el = ev.target.closest('[data-lt]');
+      const v = el ? el.dataset.lt : '';
+      let m = null;
+      if (v.startsWith('item:') || v.startsWith('fitem:')) {
+        const evId = el.dataset.ev || (ultimo && ultimo.d.items && (ultimo.d.items.find((it) => it.clave === v.slice(5)) || {}).ev?.id);
+        if (evId && eventoPorId(evId)) m = { tipo: 'evento', id: evId };
+        else if (evId && evId.startsWith('vida:')) m = { tipo: 'ctx', id: evId };
+      } else if (v.startsWith('carril:')) m = { tipo: 'ruta', id: v.slice(7) };
+      else if (v.startsWith('ctx:')) m = { tipo: 'ctx', id: v.slice(4) };
+      else if (ev.target.closest('#lt-lienzo') && ultimo && ultimo.tipo === 'crono' && ultimo.V && y > ultimo.V.Hn && x < ultimo.V.xr) m = { tipo: 'lienzo', abs: ultimo.d.map.deU(ultimo.d.u0 + y - ultimo.V.Hn) };
+      else if (ev.target.closest('#lt-lienzo') && ultimo && ultimo.tipo === 'crono' && !ultimo.V && y > met.regla) m = { tipo: 'lienzo', abs: ultimo.d.map.deU(ultimo.d.u0 + x) };
+      if (!m) return;
+      tl.menu = { ...m, x: Math.max(6, x), y };
+      tl.previa = null;
+      tl.hover = null;
+      pedirDibujo();
+    }
+
     if (typeof document !== 'undefined') {
+      document.addEventListener('contextmenu', alMenuContextual);
+      // El buscador de Resaltar filtra sin redibujar todo (para no perder el foco).
+      document.addEventListener('input', (ev) => {
+        if (!ev.target.matches || !ev.target.matches('[data-tl-buscar]')) return;
+        const res = document.getElementById('lt-buscar-res');
+        if (res) res.innerHTML = htmlBuscarFichas(ev.target.value);
+      });
       document.addEventListener('pointerdown', alBajar);
       document.addEventListener('pointermove', alMover);
       document.addEventListener('pointerup', alSoltar);
@@ -3070,15 +5266,68 @@
     // Las acciones de los botones (`data-act`), que codice.js suma a su tabla.
     const acciones = {
       'tl-vista': (el) => {
+        tl.railMenu = null;
+        if (el.dataset.valor === 'flujo' && tl.historia === 'todas') return aviso('El Flujo es de una historia: elige una en «Historia».');
         tl.vista = el.dataset.valor;
         tl.previa = null;
         tl.hover = null;
         api.render();
       },
+      // Cambiar de orientación conserva lo que está en el centro (3.3): el crono guarda su centro en días; el Flujo vuelve a encuadrar.
       'tl-orientacion': (el) => {
-        if (el.dataset.valor === 'v') aviso('La vertical (de cada vista) se ve en la parte 3 de la maqueta (#tl-vertical).');
+        tl.railMenu = null;
+        if (tl.orientacion === el.dataset.valor) return api.render();
+        tl.orientacion = el.dataset.valor;
+        tl.flujo = { anchoCol: null, panX: 0, panY: 0 };
+        tl.vert.panX = 0;
+        tl.previa = null;
+        tl.hover = null;
+        tl.menu = null;
+        ultimo = null;
+        api.render();
       },
       'tl-preset': (el) => preset(el.dataset.valor),
+      // ── 4d.4: diseños y la columna plegada ──
+      'tl-diseno': (el) => {
+        aplicarDiseno(el.dataset.valor);
+        api.render();
+      },
+      'tl-diseno-duplicar': (el) => duplicarDiseno(el.dataset.valor || tl.diseno),
+      'tl-diseno-ajustar': (el) => abrirEdicion(el.dataset.valor),
+      'tl-diseno-cerrar': () => {
+        tl.edicion = null;
+        api.render();
+      },
+      'tl-diseno-campo': (el) => ajustarDiseno(el.dataset.campo, el.dataset.valor),
+      'tl-diseno-renombrar': (el) => {
+        tl.renombrando = el.dataset.valor;
+        api.render();
+      },
+      'tl-diseno-borrar': (el) => borrarDiseno(el.dataset.valor),
+      'tl-diseno-preset': (el) => {
+        const nombre = el.dataset.valor;
+        escribir('Guardar como preset', `data/presets/${nombre}.json`, '', sobreDePreset(nombre), 'Lleva solo el diseño (modo, disposición y estilo): ni filtros, ni líneas, ni orden de rutas, ni destacados. Un preset con un campo inválido se lista roto.');
+      },
+      'tl-diseno-exportar': (el) => {
+        const nombre = el.dataset.valor;
+        escribir('Exportar diseño', `${nombre}.json (donde elijas)`, '', sobreDePreset(nombre), 'El mismo sobre que un preset, a un archivo que eliges; sirve para pasarlo a otro proyecto o a otra persona.');
+      },
+      'tl-diseno-importar': () => importarPreset(),
+      'tl-diseno-archivo': () => api.verArchivo(),
+      'tl-herr-plegar': () => {
+        tl.herrPlegada = !tl.herrPlegada;
+        tl.railMenu = null;
+        api.render();
+      },
+      'tl-rail-menu': (el) => {
+        tl.railMenu = tl.railMenu === el.dataset.valor ? null : el.dataset.valor;
+        api.render();
+      },
+      'tl-detalle-rail': (el) => {
+        tl.detalle = el.dataset.valor;
+        tl.railMenu = null;
+        api.render();
+      },
       'tl-zoom': (el) => zoomEn(Number(el.dataset.valor) > 0 ? 1.5 : 1 / 1.5),
       'tl-ultima': () => {
         const u = ultimaFecha();
@@ -3095,7 +5344,7 @@
       },
       'tl-pregunta': (el) => {
         tl.preguntas[el.dataset.n] = el.dataset.valor;
-        if (el.dataset.n === '1') tl.flujo.anchoCol = null;
+        if (el.dataset.n === '1') tl.flujo.panX = 0;
         api.render();
       },
       'tl-plegar-pista': (el) => {
@@ -3111,6 +5360,119 @@
       },
       'tl-ir-parrafo': (el) => api.abrirTexto(el.dataset.archivo),
       'tl-abrir-ficha': (el) => api.abrirFicha(el.dataset.ruta),
+      // ── 4d.3 ──
+      'tl-menu': (el) => accionMenu(el.dataset.accion, el.dataset.valor),
+      'tl-dialogo-otra': () => {
+        tl.dialogo.rutas.push('');
+        api.render();
+      },
+      'tl-dialogo-cerrar': () => {
+        tl.dialogo = null;
+        pedirDibujo();
+      },
+      'tl-dialogo-escribir': () => {
+        const g = tl.dialogo;
+        const { ev } = eventoPorId(g.evId);
+        const cambios = cambiosDialogo();
+        tl.dialogo = null;
+        const n = (cambios.branches || cambios.joins).length;
+        const nota = g.tipo === 'dividir' ? (n === 0 ? 'Sin rutas, se quita `branches`.' : n === 1 ? 'Con una sola ruta la decisión queda marcada como rota (§7.4).' : `Nacen ${n} rutas: cada una tiene carril desde aquí.`) : n === 0 ? 'Sin rutas, se quita `joins`.' : `Terminan ${n === 1 ? 'una ruta' : `${n} rutas`}; la historia sigue por la del evento.`;
+        escribir(g.tipo === 'dividir' ? 'Dividir aquí' : 'Unir aquí', ev.archivo, cabeceraEvento(ev), cabeceraEvento(ev, cambios), `${nota} La maqueta solo muestra lo que se escribiría.`);
+      },
+      'tl-plegar-historia': (el) => {
+        const hn = el.dataset.historia;
+        if (tl.historiasPlegadas.has(hn)) tl.historiasPlegadas.delete(hn);
+        else tl.historiasPlegadas.add(hn);
+        api.render();
+      },
+      'tl-resaltar-sumar': (el) => {
+        tl.resaltar = [...tl.resaltar, el.dataset.nombre];
+        api.render();
+      },
+      'tl-resaltar-quitar': (el) => {
+        tl.resaltar = tl.resaltar.filter((x) => x !== el.dataset.nombre);
+        api.render();
+      },
+      'tl-resaltar-quitar-todo': () => {
+        tl.resaltar = [];
+        api.render();
+      },
+      // «Abrir en la línea de tiempo →» del recorrido de una ficha (🔧 §7.6): llena Resaltar con ella.
+      'tl-desde-ficha': (el) => {
+        tl.resaltar = [el.dataset.nombre];
+        tl.lasDemas = 'mostrar';
+        tl.menu = null;
+        tl.previa = null;
+        if (api.verTimeline) api.verTimeline();
+      },
+      'tl-ojo-ruta': (el) => {
+        const k = el.dataset.valor;
+        tl.ocultas = tl.ocultas.has(k) ? new Set([...tl.ocultas].filter((x) => x !== k)) : new Set([...tl.ocultas, k]);
+        api.render();
+      },
+      'tl-ojo-nivel': (el) => {
+        const n = Number(el.dataset.valor);
+        tl.nivelesOcultos = tl.nivelesOcultos.includes(n) ? tl.nivelesOcultos.filter((x) => x !== n) : [...tl.nivelesOcultos, n];
+        api.render();
+      },
+      'tl-mover-ruta': (el) => {
+        const [hn, k, paso] = el.dataset.valor.split('|');
+        moverRuta(hn, k, Number(paso));
+        api.render();
+      },
+      'tl-acomodar': (el) => {
+        tl.orden = { ...tl.orden, [el.dataset.valor]: null };
+        api.render();
+      },
+      'tl-ver-eje': (el) => verConEje(el.dataset.valor),
+      'tl-sin-ubicar': (el) => {
+        if (el.dataset.tipo === 'eje') verConEje(el.dataset.valor);
+        else api.abrirTexto(el.dataset.valor);
+      },
+      'tl-atajo': (el) => {
+        const v = el.dataset.valor;
+        const que = el.dataset.que;
+        if (que === 'demas') tl.lasDemas = v;
+        else if (que === 'diseno') return aplicarDiseno(v), api.render();
+        else if (que === 'duplicar') return duplicarDiseno(tl.diseno);
+        else if (que === 'herr') {
+          tl.herrPlegada = !tl.herrPlegada;
+          tl.railMenu = null;
+        } else if (que === 'vv') {
+          // #tl-vertical: Cronológica, Flujo e Infografía en vertical, o la misma vista en horizontal.
+          tl.previa = null;
+          tl.hover = null;
+          tl.menu = null;
+          tl.flujo = { anchoCol: null, panX: 0, panY: 0 };
+          tl.vert.panX = 0;
+          ultimo = null;
+          if (v === 'h') tl.orientacion = 'h';
+          else {
+            tl.orientacion = 'v';
+            tl.vista = v === 'crono' ? 'crono' : 'flujo';
+            tl.lasDemas = v === 'info' ? 'ocultar' : 'mostrar';
+            tl.detalle = v === 'crono' ? 'titulos' : 'auto';
+            if (v === 'info') tl.rutaActual = 'huida';
+          }
+        } else if (que === 'vista') {
+          tl.vista = v;
+          tl.previa = null;
+          // En #tl-globales la Cronológica va fija en Títulos; el Flujo, en automático (su ancho de columna manda).
+          if (tl.pantalla === 'tl-globales') tl.detalle = v === 'flujo' ? 'auto' : 'titulos';
+        } else if (que === 'historia') {
+          tl.historia = v;
+          tl.rutaActual = 'principal';
+          tl.crono = { pxPorDia: null, centro: null, panY: 0, encuadre: 'manuscrito' };
+          tl.flujo = { anchoCol: null, panX: 0, panY: 0 };
+        } else if (que === 'eje') return verConEje(v);
+        else if (que === 'vinculo') {
+          tl.sinVinculo = v === 'sin';
+          tl.eje = 'principal';
+          tl.crono = { pxPorDia: null, centro: null, panY: 0, encuadre: 'todo' };
+          ultimo = null;
+        }
+        api.render();
+      },
     };
 
     // Los cambios de los selectores y casillas de Herramientas (`data-ui` con «tl-»).
@@ -3118,37 +5480,55 @@
       const que = el.dataset.ui;
       if (!que || !que.startsWith('tl-')) return false;
       if (que === 'tl-historia') {
-        if (el.value === 'todas') {
-          aviso('«Todas» las historias se ve en la parte 2 de la maqueta (#tl-todas).');
-          return true;
-        }
         tl.historia = el.value;
         tl.rutaActual = 'principal';
-        tl.crono = { pxPorDia: null, centro: null, panY: 0, encuadre: 'manuscrito' };
+        tl.crono = { pxPorDia: null, centro: null, panY: 0, encuadre: el.value === 'todas' ? 'todo' : 'manuscrito' };
         tl.flujo = { anchoCol: null, panX: 0, panY: 0 };
         tl.foco = null;
         tl.previa = null;
+        if (el.value === 'todas' && tl.vista === 'flujo') {
+          tl.vista = 'crono';
+          aviso('El Flujo es de una historia: «Todas» se ve en la Cronológica.');
+        }
       } else if (que === 'tl-ruta') tl.rutaActual = el.value;
-      else if (que === 'tl-demas') {
-        if (el.value === 'ocultar') {
-          aviso('«Las demás: ocultar» (la línea recta con muñones) se ve en la parte 2 de la maqueta (#tl-rutas).');
-          return true;
-        }
-        tl.lasDemas = el.value;
-      } else if (que === 'tl-eje') {
-        if (el.value !== 'principal') {
-          aviso('Otro eje (y «Sin ubicar») se ve en la parte 2 de la maqueta (#tl-sin-ubicar).');
-          return true;
-        }
-      } else if (que === 'tl-detalle') tl.detalle = el.value;
-      else if (que === 'tl-mostrar') {
-        tl.mostrar[el.dataset.clave] = el.checked;
-        if (el.dataset.clave === 'cumpleanos' && el.checked) aviso('Los cumpleaños como marcas en la vida (pregunta 4) se ven en la parte 2 (#tl-contexto).');
+      else if (que === 'tl-demas') tl.lasDemas = el.value;
+      else if (que === 'tl-eje') return verConEje(el.value), true;
+      else if (que === 'tl-detalle') tl.detalle = el.value;
+      else if (que === 'tl-dis') return ajustarDiseno(el.dataset.campo, el.type === 'checkbox' ? el.checked : el.value, el.dataset.sub), true;
+      else if (que === 'tl-dis-renombrar') return renombrarDiseno(el.dataset.nombre, el.value.trim()), true;
+      else if (que === 'tl-mostrar') tl.mostrar[el.dataset.clave] = el.checked;
+      else if (que === 'tl-trazo-nivel') tl.lineas = { ...tl.lineas, niveles: { ...tl.lineas.niveles, [el.dataset.valor]: el.value } };
+      else if (que === 'tl-trazo-ruta') tl.lineas = { ...tl.lineas, rutas: { ...tl.lineas.rutas, [el.dataset.valor]: el.value } };
+      else if (que === 'tl-dividir-ruta') tl.dialogo.rutas[Number(el.dataset.i)] = el.value;
+      else if (que === 'tl-unir-ruta') {
+        const n = el.dataset.nombre;
+        tl.dialogo.rutas = el.checked ? [...tl.dialogo.rutas, n] : tl.dialogo.rutas.filter((x) => clave(x) !== clave(n));
       }
       api.render();
       return true;
     }
 
-    return { mostrar, html, htmlHerramientas, htmlEstado, htmlBarra, htmlArchivo, dibujar, acciones, cambio, estado: () => tl };
+    // El bloque «Recorrido» de una ficha (§7.6), en la ventana de la ficha del códice cuando se abre desde la timeline:
+    // dónde aparece y «Abrir en la línea de tiempo →», que llena Resaltar con ella (🔧 §7.6, 3.12).
+    function htmlRecorrido(rutaFicha) {
+      const p = api.proyecto();
+      const f = p.fichas[rutaFicha];
+      if (!f || f.cab.id || rutaFicha.startsWith('Worldbuilding/Rutas/')) return '';
+      const nombre = M.nombreDe(rutaFicha);
+      const ix0 = indiceActual();
+      const evs = ix0.historias.flatMap((h) => h.eventos.filter((e) => apareceEn(e, nombre)).map((e) => ({ e, h })));
+      if (!evs.length) return '';
+      const cal = calendario(ix0.eje);
+      const conFecha = evs.filter((x) => x.e.ancla !== null).sort((a, b) => a.e.ancla - b.e.ancla);
+      const sinFecha = evs.length - conFecha.length;
+      const historias = [...new Set(evs.map((x) => x.h.nombre))];
+      const lista = conFecha
+        .slice(0, 6)
+        .map((x) => `<li>${esc(x.e.nombre)} <span class="muted">· ${esc(textoFecha(x.e.ancla, cal.codigo))} · ${esc(rutaTexto(x.h, x.e))}</span></li>`)
+        .join('');
+      return `<section class="lt-recorrido"><h2 class="notes-title">Recorrido</h2><p class="summary">Aparece en ${evs.length} ${evs.length === 1 ? 'evento' : 'eventos'} de ${esc(historias.join(', '))}${sinFecha ? ` · ${sinFecha} sin fecha (se cuentan aparte)` : ''}</p><ul class="lt-lista">${lista}${conFecha.length > 6 ? `<li class="muted">y ${conFecha.length - 6} más</li>` : ''}</ul><p class="pop-note">Con la timeline chica de solo estos eventos (parte 3 de la maqueta, #tl-chica).</p><button type="button" class="action" data-act="tl-desde-ficha" data-nombre="${esc(nombre)}">Abrir en la línea de tiempo →</button></section>`;
+    }
+
+    return { mostrar, html, htmlHerramientas, htmlEstado, htmlBarra, htmlArchivo, htmlRecorrido, htmlRail, herrPlegada: () => tl.herrPlegada, dibujar, acciones, cambio, estado: () => tl };
   };
 })();

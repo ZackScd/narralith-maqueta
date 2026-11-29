@@ -19,8 +19,8 @@
     { id: '4c.21', titulo: 'Flujo de trabajo, mapas y repaso', lista: true },
     // 4d: la timeline nueva (BRIEF-TIMELINE 6.2), en tres tandas; las que faltan salen en gris.
     { id: '4d.2', titulo: 'Timeline: la base', lista: true, timeline: true },
-    { id: '4d.3', titulo: 'Timeline: rutas, contexto e historias', lista: false, timeline: true },
-    { id: '4d.4', titulo: 'Timeline: diseños, la chica, densidad, lo roto y el repaso', lista: false, timeline: true },
+    { id: '4d.3', titulo: 'Timeline: rutas, contexto e historias', lista: true, timeline: true },
+    { id: '4d.4', titulo: 'Timeline: diseños, la chica, densidad, lo roto y el repaso', lista: true, timeline: true },
   ];
 
   const PANTALLAS = [
@@ -367,23 +367,23 @@
       fases: [],
     },
     ...[
-      ['tl-rutas', 'Rutas: la actual y «las demás»', '3.7'],
-      ['tl-contexto', 'Las cinco pistas de contexto', '3.6 · pregunta 4'],
-      ['tl-globales', 'Globales y escenas compartidas', '3.7'],
-      ['tl-todas', '«Todas» las historias y el eje', '3.8'],
-      ['tl-sin-ubicar', '«Sin ubicar» y otro eje', '3.8'],
-      ['tl-menu', 'Clic derecho', '3.10'],
-      ['tl-resaltar', 'Resaltar fichas', '3.12'],
-    ].map(([id, titulo, secciones]) => ({ id, parte: '4d.3', fuente: 'BRIEF-TIMELINE', titulo, desc: '', secciones, fases: [] })),
+      ['tl-rutas', 'Rutas: la actual y «las demás»', '3.7', 'La ruta actual (Huida) con «las demás»: Mostrar, Atenuar u Ocultar, que deja el recorrido en una línea recta con muñones («› Asedio») que cambian de camino. Una ruta oculta deja su muñón «(oculta)»; ojo, línea y ↑ ↓ por ruta y por nivel en Rutas, y ordenar arrastrando un nombre.'],
+      ['tl-contexto', 'Las cinco pistas de contexto', '3.6 · pregunta 4', 'Eras con fondo, Guerra1 › Campaña1 › Batalla1 y 2 plegables, vidas con sus cumpleaños, otras fechas y el calendario con estaciones. Los estados: propuesta, borrador, por confirmar y descartada; el ámbito.'],
+      ['tl-globales', 'Globales y escenas compartidas', '3.7', 'El Eclipse y El mercado en la Cronológica y en el Flujo; la Tormenta de Obra1 con su Ruta B «sin eventos».'],
+      ['tl-todas', '«Todas» las historias y el eje', '3.8', 'Obra1, Obra2 (de Calendario2, uno tras otro) y Obra3, cada una en su bloque; plegar una historia a su carril resumen; el eje.'],
+      ['tl-sin-ubicar', '«Sin ubicar» y otro eje', '3.8 · alternativa «Sin vínculo»', 'Calendario2 sin vínculo: el bloque de Obra2 lo dice y ofrece verlo con su eje; sus eventos van a «Sin ubicar», con el motivo, la acción y el color de su ruta.'],
+      ['tl-menu', 'Clic derecho', '3.10', 'Los menús de un evento, de una ruta, del contexto y del lienzo; «Dividir aquí» y «Unir aquí» con lo que van a escribir; «Suceso global», Destacar, Línea y Color con «Ver archivo».'],
+      ['tl-resaltar', 'Resaltar fichas', '3.12 (Resaltar)', 'Personaje2 resaltado (presente, lugar o enlazada) y lo demás atenuado; el buscador de fichas; el bloque «Recorrido» de una ficha lleva de vuelta aquí.'],
+    ].map(([id, titulo, secciones, desc]) => ({ id, parte: '4d.3', fuente: 'BRIEF-TIMELINE', titulo, desc, secciones, fases: [] })),
     ...[
-      ['tl-vertical', 'Las dos vistas en vertical', '3.3 Vertical, 3.11 Infografía'],
-      ['tl-disenos', 'Diseños de fábrica y propios', '3.11'],
-      ['tl-herramientas', 'Herramientas completo', '3.12'],
+      ['tl-vertical', 'Las dos vistas en vertical', '3.3 Vertical, 3.11 Infografía', 'La Cronológica y el Flujo con el tiempo (o el orden) hacia abajo: los carriles son columnas con sus nombres fijos arriba, las pistas a la izquierda, la regla y el minimapa a la derecha, y los títulos a la derecha del nodo. La Infografía: el Flujo vertical con «las demás: ocultar», con tarjetas grandes numeradas a cada lado de una sola línea.'],
+      ['tl-disenos', 'Diseños de fábrica y propios', '3.11', 'Herramientas › Diseño: una miniatura de cada diseño (Metro, Flujo, Infografía y Compacta) dibujada con los datos del proyecto, y debajo los propios; «Bandas» es uno de hoy, leído como Metro con las pistas abajo. «Duplicar y ajustar…» abre una ventana flotante con las opciones (vista, orientación, detalle, nodo, campos de la tarjeta, color según, conector, pistas arriba o abajo, fondo de eras y densidad) y el lienzo es la vista previa en vivo. Renombrar, borrar, guardar como preset, exportar e importar muestran «Ver archivo».'],
+      ['tl-herramientas', 'Herramientas completo', '3.12', 'El panel de Herramientas entero en su orden nuevo (Vista, Mostrar, Resaltar, Rutas y Diseño) y la columna plegada con lo más usado: Ir a la última fecha, Todo, Vista y Detalle (estos dos abren su lista al lado). Un botón de la barra y el de «Ocultar Herramientas» la pliegan y la abren.'],
       ['tl-chica', 'La timeline chica', '3.13'],
       ['tl-grande', 'Un proyecto grande', '3.14, 3.11 Compacta'],
       ['tl-roto', 'Lo roto', '3.15'],
-      ['tl-archivo', '«Ver archivo» de la timeline', '4.3'],
-    ].map(([id, titulo, secciones]) => ({ id, parte: '4d.4', fuente: 'BRIEF-TIMELINE', titulo, desc: '', secciones, fases: [] })),
+      ['tl-archivo', '«Ver archivo» de la timeline', '4.3', '«Ver archivo» con lo que guarda la timeline: settings.json › timeline (el diseño elegido, los propios —uno de ellos de hoy— y lo de siempre), el preset de un diseño, cómo se lee un diseño de hoy y cómo queda al editarlo, y ui.json › timeline con las claves nuevas.'],
+    ].map(([id, titulo, secciones, desc = '']) => ({ id, parte: '4d.4', fuente: 'BRIEF-TIMELINE', titulo, desc, secciones, fases: [] })),
   ];
 
   const FASES = [
@@ -539,6 +539,43 @@
   const nombreCategoria = (cat) => (C.categorias[cat] ? C.categorias[cat].nombre : cat || '—');
   const listaConY = (xs) => (xs.length <= 1 ? xs.join('') : `${xs.slice(0, -1).join(', ')} o ${xs.at(-1)}`);
 
+  // ── La timeline nueva (4d.2): la pantalla vive en timeline.js; se crea la primera vez que se usa ─────────────────
+
+  let tlv = null;
+  const TLV = () =>
+    tlv ||
+    (tlv = window.TL_VISTA({
+      esc,
+      ico,
+      icoChico,
+      contenedor,
+      aviso,
+      render,
+      proyecto: () => proyecto,
+      abrirFicha: (x) => {
+        const ruta = proyecto.fichas[x] ? x : rutaDe(x);
+        if (!ruta) return;
+        ui.vista = 'fichas';
+        ui.panes = [nuevoPane(ruta)];
+        ui.foco = 0;
+        abrirCarpetasDe(ruta);
+        render();
+      },
+      abrirTexto: (archivo) => abrirTexto(0, archivo),
+      // 4d.3: abrir «Ver archivo» (lo que escribe el clic derecho) y volver a la timeline desde una ficha.
+      verArchivo: () => {
+        ui.archivo = true;
+        render();
+      },
+      verTimeline: () => {
+        ui.vista = 'timeline';
+        ui.pop = null;
+        render();
+      },
+      plegar: (id, si) => (si ? ui.plegados.add(id) : ui.plegados.delete(id)),
+    }));
+  const enTimeline = () => ui.pantalla === 'app' && ui.vista === 'timeline';
+
   // ── Raíz ─────────────────────────────────────────────────────────────────────────────────────────────────────────
 
   // Un campo con foco que se reemplaza dispara su `change` en medio del dibujo: ese pedido se deja para después.
@@ -557,6 +594,7 @@
       document.body.classList.toggle('fases', ui.fases);
       document.getElementById('app').innerHTML = ui.pantalla === 'indice' ? htmlIndice() : htmlApp();
       restaurarFocoYScroll(guardado);
+      if (enTimeline()) TLV().dibujar();
     } finally {
       dibujando = false;
     }
@@ -590,13 +628,16 @@
 
   function htmlApp() {
     const archivo = ui.archivo ? ' archivo' : '';
-    return `<div class="shell${archivo}">
+    // La timeline va sin explorador, como hoy (3.2).
+    const tl = ui.vista === 'timeline';
+    // La columna plegada de Herramientas (BRIEF-TIMELINE 3.12): solo en la timeline y sin «Ver archivo».
+    const rail = tl && !ui.archivo && TLV().herrPlegada();
+    return `<div class="shell${archivo}${tl ? ' sin-explorador' : ''}${rail ? ' herr-plegada' : ''}">
       ${htmlTitlebar()}
       ${htmlNav()}
-      ${htmlExplorer()}
-      <div class="divider" style="grid-row:2;grid-column:3"></div>
+      ${tl ? '' : `${htmlExplorer()}<div class="divider" style="grid-row:2;grid-column:3"></div>`}
       <main class="central">
-        ${ui.vista === 'alertas' ? htmlAlertas() : ui.vista === 'pendientes' ? htmlPendientes() : ui.vista === 'mapas' ? htmlMapas() : `<div class="panes">${ui.panes.map(htmlPane).join('')}</div>`}
+        ${tl ? TLV().html() : ui.vista === 'alertas' ? htmlAlertas() : ui.vista === 'pendientes' ? htmlPendientes() : ui.vista === 'mapas' ? htmlMapas() : `<div class="panes">${ui.panes.map(htmlPane).join('')}</div>`}
         ${htmlStatus()}
       </main>
       <div class="divider" style="grid-row:1/-1;grid-column:5"></div>
@@ -632,6 +673,8 @@
 
   function htmlTitlebar() {
     const enApp = ui.pantalla !== 'indice';
+    // En la timeline no hay fases ni cambios del códice: la barra trae los interruptores de sus preguntas (6.1).
+    const tl = enTimeline();
     const alt = alternativaDisponible();
     const b = (act, icono, texto, pulsado) =>
       `<button type="button" data-act="${act}"${pulsado === undefined ? '' : ` aria-pressed="${pulsado}"`}>${icoChico(icono)}${esc(texto)}</button>`;
@@ -642,8 +685,9 @@
         <span class="label">Maqueta</span>
         ${b('ir-indice', 'list', 'Índice', ui.pantalla === 'indice')}
         ${b('tema', ui.tema === 'dark' ? 'sun' : 'moon', ui.tema === 'dark' ? 'Claro' : 'Oscuro')}
-        ${enApp ? b('fases', 'layers', 'Fases', ui.fases) : ''}
-        ${enApp ? b('cambios', 'diff', 'Cambios', ui.cambios) : ''}
+        ${enApp && !tl ? b('fases', 'layers', 'Fases', ui.fases) : ''}
+        ${enApp && !tl ? b('cambios', 'diff', 'Cambios', ui.cambios) : ''}
+        ${tl ? TLV().htmlBarra() : ''}
         ${alt ? b('alternativa', 'lightbulb', alt.texto, ui.alternativa) : ''}
         ${enApp ? b('archivo', 'file-code', 'Ver archivo', ui.archivo) : ''}
         ${b('reiniciar', 'rotate-ccw', 'Reiniciar')}
@@ -677,7 +721,7 @@
       <div class="group">
         ${boton('pen-line', 'Manuscrito', { 'aria-pressed': String(enTexto && ui.explorador === 'manuscrito'), 'data-act': 'vista-manuscrito' })}
         ${boton('globe', 'Worldbuilding', { 'aria-pressed': String(enTexto && ui.explorador === 'worldbuilding'), 'data-act': 'vista-fichas' })}
-        ${boton('git-commit-horizontal', 'Línea de tiempo', pronto('La línea de tiempo no cambia con el códice.'))}
+        ${boton('git-commit-horizontal', 'Línea de tiempo', { 'aria-pressed': String(ui.vista === 'timeline'), 'data-act': 'vista-timeline' })}
         ${boton('calendar', 'Calendario', pronto('El calendario no cambia con el códice (las fases lunares quedan para más adelante, 7.7). Su vínculo con el mundo (linkedPath) se ve en la ficha de Mundo1 y en «Ver archivo» de Mapas.'))}
         ${boton('map', 'Mapas', { 'aria-pressed': String(ui.vista === 'mapas'), 'data-act': 'vista-mapas' })}
         ${boton('network', 'Grafo', pronto('El grafo del proyecto es la etapa 7. El Diagrama de un sistema está en la ventana de su carpeta (Herramientas › Ver › Diagrama) y en «Ver en diagrama» de una ficha (3.7).'))}
@@ -915,7 +959,7 @@
           ${pane.editando ? `<button type="button" class="action" data-act="aviso" data-texto="«+ Sección» funciona como hoy (4c.13): agrupa campos en la cabecera.">+ Sección</button>` : ''}
           ${pop('campo') ? htmlPopCampo(vista, n) : ''}${pop('campo-nuevo') ? htmlPopCampoNuevo(vista, n) : ''}${pop('vinculo') ? htmlPopVinculo(vista, n) : ''}
         </div>
-        ${htmlDeOtras(vista, pane, n)}
+        ${htmlDeOtras(vista, pane, n)}${ui.sinSumas ? TLV().htmlRecorrido(vista.ruta) : ''}
         ${htmlArbol(vista, n)}
         <h2 class="notes-title">Notas</h2>
         <div class="card-body">${htmlCuerpo(vista.cuerpo, { archivo: vista.ruta, ficha: true })}</div>
@@ -2592,9 +2636,11 @@
 
   function htmlTools() {
     const pane = ui.panes[ui.foco];
+    const enTl = ui.vista === 'timeline';
+    if (enTl && !ui.archivo && TLV().herrPlegada()) return `<aside class="tools plegada">${TLV().htmlRail()}</aside>`;
     const cuerpo = ui.archivo ? htmlArchivo(pane) : htmlHerramientas(pane);
     return `<aside class="tools">
-      <div class="bar"><span class="title">${ui.archivo ? 'Archivo · maqueta' : 'Herramientas'}</span>${boton('panel-right-close', 'Ocultar Herramientas', { 'data-act': 'aviso', 'data-texto': 'El panel se oculta como hoy.' })}</div>
+      <div class="bar"><span class="title">${ui.archivo ? 'Archivo · maqueta' : 'Herramientas'}</span>${boton('panel-right-close', 'Ocultar Herramientas', enTl ? { 'data-act': 'tl-herr-plegar' } : { 'data-act': 'aviso', 'data-texto': 'El panel se oculta como hoy.' })}</div>
       ${cuerpo}
       <div class="tools-foot">${boton('panel-bottom', 'Barra de estado')}</div>
     </aside>`;
@@ -2702,6 +2748,7 @@
   }
 
   function htmlHerramientas(pane) {
+    if (ui.vista === 'timeline') return TLV().htmlHerramientas();
     if (ui.vista === 'alertas') {
       return `<div class="tools-body" data-scroll="herramientas">${contenedor('alertas-info', 'Alertas', '<p class="pop-note">«Intencional» guarda la alerta en .narralith/review.json (alerts.intentional) y la saca del contador; se ve con «Mostrar intencionales». «Ver archivo» muestra cómo queda.</p>')}${htmlContenedorExplorador()}</div>`;
     }
@@ -2877,6 +2924,7 @@
   }
 
   function htmlArchivo(pane) {
+    if (ui.vista === 'timeline') return TLV().htmlArchivo();
     if (ui.vista === 'alertas') return htmlArchivoAlertas();
     if (ui.vista === 'pendientes') return htmlArchivoPendientes();
     if (ui.vista === 'mapas') return htmlArchivoMapa();
@@ -2920,8 +2968,9 @@
   }
 
   function htmlStatus() {
-    const ultima = M.ultimaFecha(proyecto);
     const n = alertasActivas().length;
+    if (ui.vista === 'timeline') return `<footer class="status">${TLV().htmlEstado()}<span class="item" title="Alertas">${icoChico('triangle-alert')} ${n}</span></footer>`;
+    const ultima = M.ultimaFecha(proyecto);
     // 7.2: con un texto a la vista, sus palabras sin los comentarios.
     const pane = ui.vista === 'fichas' ? ui.panes[ui.foco] : null;
     const t = pane && pane.vista === 'texto' && !M.esNota(pane.ruta) ? M.textoDe(proyecto, pane.ruta) : null;
@@ -3026,7 +3075,7 @@
       const pantallas = PANTALLAS.filter((s) => s.parte === p.id)
         .map((s) => {
           const fases = s.fases.map((f) => `<span class="phase">${esc(f)}</span>`).join('');
-          const meta = `<span class="screen-meta"><span>BRIEF-CODICE ${esc(s.secciones)}</span>${fases}</span>`;
+          const meta = `<span class="screen-meta"><span>${esc(s.fuente || 'BRIEF-CODICE')} ${esc(s.secciones)}</span>${fases}</span>`;
           if (!p.lista) {
             return `<div class="screen pending"><span class="screen-id">#${esc(s.id)}</span><span class="screen-title">${esc(s.titulo)}</span>${meta}</div>`;
           }
@@ -3067,8 +3116,21 @@
     }
   }
 
+  // Las pantallas de la timeline que ya están hechas (su parte está lista).
+  const esPantallaTimeline = (id) => PANTALLAS.some((s) => s.id === id && s.fuente === 'BRIEF-TIMELINE' && PARTES.some((p) => p.id === s.parte && p.lista));
+
   function mostrar(id) {
     ponerAlternativa(false);
+    // La timeline trabaja sobre el ejemplo con las sumas de BRIEF-TIMELINE parte 5 (una copia); las demás pantallas
+    // vuelven al proyecto del códice, que no cambia.
+    const tl = esPantallaTimeline(id);
+    if (tl && !ui.sinSumas) {
+      ui.sinSumas = proyecto;
+      proyecto = TL.proyectoConSumas(proyecto);
+    } else if (!tl && ui.sinSumas) {
+      proyecto = ui.sinSumas;
+      ui.sinSumas = null;
+    }
     ui.pop = null;
     ui.archivo = false;
     ui.altId = null;
@@ -3260,8 +3322,16 @@
         ui.panes = [nuevoPane(rutaDe('Mundo1'))];
         break;
       default:
-        ui.pantalla = 'indice';
-        ui.panes = [];
+        if (tl) {
+          ui.vista = 'timeline';
+          ui.panes = [];
+          TLV().mostrar(id);
+          // #tl-archivo llega con «Ver archivo» abierto (4.3).
+          if (id === 'tl-archivo') ui.archivo = true;
+        } else {
+          ui.pantalla = 'indice';
+          ui.panes = [];
+        }
     }
     for (const p of ui.panes) {
       if (p.ruta && p.vista !== 'texto') abrirCarpetasDe(p.ruta);
@@ -4012,8 +4082,19 @@
       ui.archivo = !ui.archivo;
       render();
     },
+    'vista-timeline': () => {
+      // Fuera de las pantallas de la timeline, el botón lleva a la primera.
+      if (!ui.sinSumas) {
+        location.hash = 'tl-metro';
+        return;
+      }
+      ui.vista = 'timeline';
+      ui.pop = null;
+      render();
+    },
     reiniciar: () => {
       ui.base = null;
+      ui.sinSumas = null;
       ui.alternativa = false;
       proyecto = M.crearProyecto();
       aviso('El ejemplo volvió a como estaba.');
@@ -4073,7 +4154,8 @@
       return;
     }
     if (el.disabled) return;
-    const accion = acciones[el.dataset.act];
+    // Las de la timeline («tl-…») las trae timeline.js.
+    const accion = acciones[el.dataset.act] || (el.dataset.act.startsWith('tl-') ? TLV().acciones[el.dataset.act] : null);
     if (accion) {
       ev.preventDefault();
       accion(el);
@@ -4086,6 +4168,10 @@
     // 4c.20: Herramientas (vista de la carpeta, explorador) y el panel Alertas.
     if (el.dataset.ui) {
       const que = el.dataset.ui;
+      if (que.startsWith('tl-')) {
+        TLV().cambio(el);
+        return;
+      }
       if (que === 'ocultar-descartadas') ui.ocultarDescartadas = el.checked;
       else if (que === 'intencionales') ui.mostrarIntencionales = el.checked;
       // 4c.21

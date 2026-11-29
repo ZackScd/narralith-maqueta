@@ -2557,3 +2557,1514 @@ button.callout-head {
   gap: var(--space-1);
   white-space: nowrap;
 }
+
+/* ── La timeline nueva (4d.2, docs/BRIEF-TIMELINE.md parte 3) ─────────────────────────────────────────────────────
+   Los tokens `--*-lt-*` son propuestos: entrarían con la timeline nueva (los de hoy, `--*-tl-*`, se irían con la vieja).
+   timeline.js lee las medidas (`--size-lt-*`, `--ratio-lt-lod`) con getComputedStyle, como la app lee los `--size-tl-*`. */
+
+:root {
+  /* propuesto: medidas que lee el modelo de la disposición (leerMedidas). */
+  --size-lt-text-label: 12px;
+  --size-lt-text-small: 11px;
+  --size-lt-node: 10px;
+  --size-lt-node-structure: 14px;
+  --size-lt-separation: 13px;
+  --size-lt-label-row: 17px;
+  --size-lt-label-gap: 5px;
+  --size-lt-lane: 26px;
+  --size-lt-story-head: 26px;
+  --size-lt-cluster: 16px;
+  --size-lt-label-min: 46px;
+  --size-lt-card-w: 188px;
+  --size-lt-card-h: 168px;
+  --size-lt-card-gap: 8px;
+  --size-lt-cut: 44px;
+  --ratio-lt-lod: 0.6;
+  --size-lt-track-row: 18px;
+  --size-lt-track-thin: 14px;
+  --ratio-lt-zone-max: 0.3;
+  --size-lt-ruler: 46px;
+  --size-lt-minimap: 20px;
+  --size-lt-elbow: 8px;
+  /* propuesto (4d.4, vertical): la fila fija de nombres arriba y el ancho de una columna con títulos. */
+  --size-lt-colhead: 34px;
+  --size-lt-col: 160px;
+  /* propuesto: lo que solo usa el CSS. */
+  --width-lt-names: 168px;
+  --width-lt-line: 4px;
+  --width-lt-line-sub: 3px;
+  --width-lt-line-current: 5px;
+  --width-lt-thin: 1px;
+  --width-lt-ring: 2px;
+  --width-lt-halo: 3px;
+  --size-lt-name-row: 22px;
+  --size-lt-dot: 8px;
+  --size-lt-card-img: 84px;
+  --size-lt-float-img: 96px;
+  --size-lt-preview-img: 128px;
+  --size-lt-flow-title: 18px;
+  --opacity-lt-dim: var(--opacity-tl-dim);
+  --opacity-lt-wait: 0.5;
+  --opacity-lt-faint: 0.6;
+  --opacity-lt-season: 0.22;
+  --dash-lt-wait: 2 5;
+  --dash-lt-proposal: 7 4;
+  --dash-lt-guide: 3 4;
+  --dash-lt-shared: 2 3;
+  /* 4d.3: la línea de una ruta o un nivel (3.7) y los muñones de las rutas ocultas. */
+  --dash-lt-dashed: 9 5;
+  --dash-lt-dotted: 1 6;
+  --width-lt-menu: 272px;
+}
+
+:root[data-theme='dark'] {
+  /* propuesto */
+  --color-lt-canvas: var(--color-tl-canvas);
+  --color-lt-halo: var(--color-tl-canvas);
+  --color-lt-head: oklch(0.3 0.022 75);
+  --color-lt-track-a: oklch(0.28 0.02 75);
+  --color-lt-track-b: oklch(0.3 0.02 75);
+  --color-lt-era-a: oklch(0.7 0.06 85 / 0.05);
+  --color-lt-era-b: oklch(0.7 0.06 250 / 0.06);
+  --color-lt-era: oklch(0.62 0.05 85);
+  --color-lt-suceso: oklch(0.66 0.08 30);
+  --color-lt-vida: oklch(0.7 0.08 200);
+  --color-lt-otra: oklch(0.7 0.07 145);
+  --color-lt-context: oklch(0.72 0.09 200);
+  --color-lt-global: oklch(0.72 0.13 300);
+  --color-lt-global-band: var(--color-tl-global);
+  --color-lt-measure: oklch(0.8 0.12 85 / 0.12);
+  --color-lt-measure-edge: oklch(0.8 0.12 85);
+  --color-lt-dead: var(--color-tl-dead);
+  --color-lt-group: oklch(0.3 0.02 75 / 0.6);
+  --color-lt-back: oklch(0.78 0.12 60);
+}
+
+:root[data-theme='light'] {
+  --color-lt-canvas: var(--color-tl-canvas);
+  --color-lt-halo: var(--color-tl-canvas);
+  --color-lt-head: oklch(0.92 0.014 85);
+  --color-lt-track-a: oklch(0.95 0.012 85);
+  --color-lt-track-b: oklch(0.93 0.014 85);
+  --color-lt-era-a: oklch(0.6 0.06 85 / 0.05);
+  --color-lt-era-b: oklch(0.6 0.06 250 / 0.06);
+  --color-lt-era: oklch(0.62 0.06 85);
+  --color-lt-suceso: oklch(0.58 0.1 30);
+  --color-lt-vida: oklch(0.55 0.08 200);
+  --color-lt-otra: oklch(0.55 0.08 145);
+  --color-lt-context: oklch(0.5 0.09 200);
+  --color-lt-global: oklch(0.52 0.15 300);
+  --color-lt-global-band: var(--color-tl-global);
+  --color-lt-measure: oklch(0.6 0.14 70 / 0.12);
+  --color-lt-measure-edge: oklch(0.6 0.14 70);
+  --color-lt-dead: var(--color-tl-dead);
+  --color-lt-group: oklch(0.93 0.014 85 / 0.7);
+  --color-lt-back: oklch(0.55 0.14 55);
+}
+
+/* Armazón: la timeline va sin explorador (3.2). */
+.shell.sin-explorador {
+  grid-template-columns: var(--size-nav) 0 0 minmax(0, 1fr) var(--border-width) var(--tools-w, var(--size-panel-default));
+}
+
+.lt {
+  position: relative;
+  flex: 1 1 auto;
+  display: grid;
+  grid-template-columns: var(--width-lt-names) minmax(0, 1fr);
+  min-height: 0;
+  outline: none;
+  user-select: none;
+}
+.lt:focus-visible .lt-lienzo {
+  box-shadow: inset 0 0 0 var(--width-lt-ring) var(--color-focus);
+}
+
+.lt-lienzo {
+  position: relative;
+  overflow: hidden;
+  background: var(--color-lt-canvas);
+  cursor: grab;
+}
+.lt-lienzo:active {
+  cursor: grabbing;
+}
+.lt-lienzo > svg {
+  position: absolute;
+  top: 0;
+  left: 0;
+  display: block;
+}
+.lt-svg {
+  transition: opacity var(--duration-slow);
+  color: var(--color-lt-context);
+}
+.lt-svg.lt-aparece {
+  opacity: 0;
+}
+.lt-svg-encima {
+  pointer-events: none;
+}
+.lt-fantasma {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  transition: opacity var(--duration-slow);
+}
+.lt-fantasma.fuera {
+  opacity: 0;
+}
+
+/* Texto del lienzo: las mismas fuentes que mide el modelo. */
+.lt svg text {
+  font-family: var(--font-ui);
+  font-size: var(--size-lt-text-small);
+  fill: var(--color-fg-muted);
+}
+
+.lt-fondo {
+  fill: var(--color-lt-canvas);
+}
+.lt-era-fondo.a {
+  fill: var(--color-lt-era-a);
+}
+.lt-era-fondo.b {
+  fill: var(--color-lt-era-b);
+}
+.lt-pista.a {
+  fill: var(--color-lt-track-a);
+}
+.lt-pista.b {
+  fill: var(--color-lt-track-b);
+}
+.lt-sep {
+  stroke: var(--color-border);
+  stroke-width: var(--width-lt-thin);
+}
+.lt-cabecera {
+  fill: var(--color-lt-head);
+}
+.lt-guia {
+  stroke-width: var(--width-lt-thin);
+  stroke-dasharray: var(--dash-lt-guide);
+  opacity: var(--opacity-lt-faint);
+}
+.lt-guia.inicio {
+  stroke: var(--color-cal-story-start);
+}
+.lt-guia.ultima {
+  stroke: var(--color-cal-last);
+}
+.lt-bandera path {
+  fill: var(--color-cal-story-start);
+}
+.lt svg .lt-cab-global {
+  fill: var(--color-lt-global);
+  font-weight: var(--weight-semibold);
+}
+.lt-global {
+  stroke: var(--color-lt-global);
+  stroke-width: var(--width-lt-ring);
+  stroke-dasharray: var(--dash-tl-node-global);
+  opacity: var(--opacity-lt-faint);
+}
+.lt-global-franja {
+  fill: var(--color-lt-global-band);
+}
+.lt-compartida {
+  stroke: var(--color-fg-muted);
+  stroke-width: var(--width-lt-ring);
+  stroke-dasharray: var(--dash-lt-shared);
+}
+
+/* Carriles (3.7): pegados, con separarse y unirse en ángulo recto. */
+.lt-carril,
+.lt-tronco,
+.lt-codo,
+.lt-opcion-linea {
+  fill: none;
+  stroke-width: var(--width-lt-line);
+  stroke-linecap: round;
+}
+.lt-carril.sub {
+  stroke-width: var(--width-lt-line-sub);
+}
+.lt-carril.actual {
+  stroke-width: var(--width-lt-line-current);
+}
+.lt-carril.resaltada {
+  stroke-width: calc(var(--width-lt-line-current) + var(--width-lt-thin));
+}
+.lt-carril.espera {
+  stroke-width: var(--width-lt-ring);
+  stroke-dasharray: var(--dash-lt-wait);
+  opacity: var(--opacity-lt-wait);
+}
+.lt-carril.propuesta {
+  stroke-dasharray: var(--dash-lt-proposal);
+}
+.lt-carril.vacia {
+  stroke-dasharray: var(--dash-lt-wait);
+  opacity: var(--opacity-lt-wait);
+}
+.lt-carril.atenuada,
+.lt-tronco.atenuada,
+.lt-codo.atenuada {
+  opacity: var(--opacity-lt-dim);
+}
+/* 4d.3: la línea de cada ruta o nivel (3.7), el carril resumen de una historia plegada (3.8) y los muñones. */
+.lt-carril.trazo-discontinua {
+  stroke-dasharray: var(--dash-lt-dashed);
+  stroke-linecap: butt;
+}
+.lt-carril.trazo-punteada {
+  stroke-dasharray: var(--dash-lt-dotted);
+}
+.lt-carril.resumen {
+  stroke-width: var(--width-lt-line-sub);
+  opacity: var(--opacity-lt-faint);
+}
+.lt-munon {
+  cursor: pointer;
+}
+.lt-munon-linea {
+  fill: none;
+  stroke-width: var(--width-lt-ring);
+  stroke-linecap: round;
+}
+.lt-munon.oculta .lt-munon-linea {
+  stroke-dasharray: var(--dash-lt-wait);
+  opacity: var(--opacity-lt-wait);
+}
+.lt svg .lt-munon-txt {
+  fill: var(--color-fg-muted);
+  font-size: var(--size-lt-text-small);
+}
+.lt-munon:hover .lt-munon-txt {
+  fill: var(--color-fg);
+  text-decoration: underline;
+}
+.lt svg .lt-aviso-txt {
+  fill: var(--color-fg-muted);
+  font-style: italic;
+}
+.lt-aviso-bloque {
+  position: absolute;
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  padding: var(--space-1) var(--space-2);
+  border: var(--border-width) dashed var(--color-border);
+  border-radius: var(--radius-sm);
+  background: var(--color-surface);
+  color: var(--color-fg-muted);
+  font-size: var(--text-sm);
+  font-style: italic;
+  pointer-events: auto;
+}
+.lt-opcion-linea {
+  stroke-width: var(--width-lt-line-sub);
+}
+.lt-conector {
+  stroke-width: var(--width-lt-ring);
+  opacity: var(--opacity-lt-faint);
+}
+.lt-parada {
+  fill: var(--color-lt-canvas);
+  stroke-width: var(--width-lt-ring);
+}
+.lt-ctx-barra {
+  stroke: var(--color-lt-context);
+  stroke-width: var(--width-lt-ring);
+  opacity: var(--opacity-lt-faint);
+}
+
+/* Nodos: círculo, ◆ decisión, ▼ unión, ■ final, ✦ global (3.7). */
+.lt-n {
+  cursor: pointer;
+}
+.lt-forma {
+  fill: var(--c);
+  stroke: var(--color-lt-canvas);
+  stroke-width: var(--width-lt-ring);
+}
+.lt-hit {
+  fill: transparent;
+}
+.lt-n.suelta .lt-forma,
+.lt-n.borrador .lt-forma {
+  fill: var(--color-lt-canvas);
+  stroke: var(--c);
+}
+.lt-n.propuesta .lt-forma {
+  fill: var(--color-lt-canvas);
+  stroke: var(--c);
+  stroke-dasharray: var(--dash-lt-shared);
+}
+.lt-n.por-confirmar .lt-forma {
+  fill-opacity: var(--opacity-lt-faint);
+}
+.lt-n.descartada,
+.lt-n.atenuada {
+  opacity: var(--opacity-lt-dim);
+}
+.lt-n.hover .lt-forma,
+.lt-n.abierto .lt-forma {
+  stroke: var(--color-fg);
+}
+.lt-n.resaltado .lt-forma,
+.lt-n.destacado .lt-forma {
+  stroke: var(--color-fg);
+  stroke-width: var(--width-lt-halo);
+}
+.lt-n.escritura .lt-forma {
+  stroke: var(--color-fg);
+  stroke-dasharray: var(--dash-lt-shared);
+}
+.lt-n.foco .lt-forma {
+  stroke: var(--color-focus);
+  stroke-width: var(--width-lt-halo);
+}
+.lt-n.obsoleta .lt-forma {
+  stroke: var(--color-warn);
+}
+.lt svg .lt-aviso {
+  fill: var(--color-warn);
+}
+
+/* Rótulos: con un halo del color del lienzo para que se lean sobre las líneas. */
+.lt svg .lt-rot {
+  font-size: var(--size-lt-text-label);
+  font-weight: var(--weight-medium);
+  fill: var(--color-fg);
+  stroke: var(--color-lt-halo);
+  stroke-width: var(--width-lt-halo);
+  stroke-linejoin: round;
+  paint-order: stroke;
+  cursor: pointer;
+}
+.lt svg .lt-rot.estructural {
+  font-weight: var(--weight-semibold);
+}
+.lt svg .lt-rot.suelta,
+.lt svg .lt-rot.propuesta,
+.lt svg .lt-rot.borrador {
+  fill: var(--color-fg-muted);
+  font-style: italic;
+}
+.lt svg .lt-rot.descartada {
+  text-decoration: line-through;
+  opacity: var(--opacity-lt-dim);
+}
+.lt svg .lt-rot.atenuada {
+  opacity: var(--opacity-lt-dim);
+}
+.lt svg .lt-rot.contexto {
+  fill: var(--color-lt-context);
+}
+.lt svg .lt-rot.hover {
+  text-decoration: underline;
+}
+
+/* Racimos (3.4): lo que no cabe, junto y con su número. */
+.lt-racimo {
+  cursor: pointer;
+}
+.lt-racimo rect {
+  fill: var(--color-surface);
+  stroke: var(--color-border);
+  stroke-width: var(--width-lt-thin);
+}
+.lt-racimo.hover rect {
+  stroke: var(--color-fg);
+}
+.lt svg .lt-racimo text {
+  fill: var(--color-fg);
+  text-anchor: middle;
+  font-weight: var(--weight-semibold);
+}
+
+.lt-guia-ctx {
+  stroke: var(--color-lt-context);
+  stroke-width: var(--width-lt-thin);
+  stroke-dasharray: var(--dash-lt-guide);
+}
+.lt-borde {
+  cursor: pointer;
+}
+.lt-borde rect {
+  fill: var(--color-surface);
+  stroke: var(--color-border);
+  stroke-width: var(--width-lt-thin);
+}
+.lt svg .lt-borde text {
+  fill: var(--color-fg);
+}
+
+/* Tiempo muerto (3.5): una separación clara a lo alto. */
+.lt-corte rect {
+  fill: var(--color-lt-dead);
+}
+.lt-corte path {
+  fill: none;
+  stroke: var(--color-border);
+  stroke-width: var(--width-lt-thin);
+}
+
+/* 4d.4: la zona de contexto rediseñada (3.6): «Vigente», franjas, plegada fina, «Nada a la vista», tope y borde. */
+.lt-vigente-fondo {
+  fill: var(--color-lt-head);
+}
+.lt-vig {
+  cursor: pointer;
+}
+.lt-vig-chip {
+  fill: var(--color-lt-context);
+  fill-opacity: var(--opacity-lt-wait);
+}
+.lt-vig.era .lt-vig-chip {
+  fill: var(--color-lt-era);
+}
+.lt-vig.suceso .lt-vig-chip {
+  fill: var(--color-lt-suceso);
+}
+.lt-vig.vida .lt-vig-chip,
+.lt-vig.vidas .lt-vig-chip {
+  fill: var(--color-lt-vida);
+}
+.lt-vig.otra .lt-vig-chip {
+  fill: var(--color-lt-otra);
+}
+.lt-vig.estacion .lt-vig-chip {
+  fill-opacity: var(--opacity-lt-season);
+}
+.lt-vig.propuesta .lt-vig-chip {
+  stroke: var(--color-fg);
+  stroke-width: var(--width-lt-thin);
+  stroke-dasharray: var(--dash-lt-shared);
+}
+.lt-vig.hover .lt-vig-chip {
+  stroke: var(--color-fg);
+  stroke-width: var(--width-lt-thin);
+}
+.lt svg .lt-vig text {
+  fill: var(--color-fg);
+}
+.lt svg .lt-vig-sep {
+  fill: var(--color-fg-muted);
+}
+.lt svg .lt-vacia-txt {
+  fill: var(--color-fg-muted);
+  font-style: italic;
+}
+.lt-sep.firme {
+  stroke-width: var(--width-lt-ring);
+}
+.lt-zona-borde {
+  cursor: ns-resize;
+}
+.lt-zona-golpe {
+  fill: transparent;
+}
+.lt-zona-asa {
+  fill: var(--color-fg-muted);
+  fill-opacity: var(--opacity-lt-wait);
+}
+.lt-zona-borde:hover .lt-zona-asa {
+  fill-opacity: 1;
+}
+.lt-zona-barra {
+  fill: var(--color-fg-muted);
+  fill-opacity: var(--opacity-lt-wait);
+}
+
+/* Pistas de contexto (3.6). */
+.lt-estacion {
+  fill-opacity: var(--opacity-lt-season);
+}
+.lt svg .lt-estacion-txt {
+  font-style: italic;
+}
+.lt-barra {
+  fill: var(--color-lt-context);
+}
+.lt-barra.abierta {
+  fill: url(#lt-desvanece);
+}
+.lt-ctx.era .lt-barra {
+  fill: var(--color-lt-era);
+  fill-opacity: var(--opacity-lt-wait);
+}
+.lt-ctx.suceso .lt-barra {
+  fill: var(--color-lt-suceso);
+}
+.lt-ctx.suceso {
+  cursor: pointer;
+}
+.lt-ctx.vida .lt-barra {
+  fill: var(--color-lt-vida);
+}
+.lt-ctx.otra .lt-barra {
+  fill: var(--color-lt-otra);
+}
+.lt-ctx.propuesta .lt-barra,
+.lt-ctx.borrador .lt-barra {
+  fill-opacity: var(--opacity-lt-wait);
+}
+.lt-ctx.descartada {
+  opacity: var(--opacity-lt-dim);
+}
+/* 4d.3: propuesta con contorno punteado; descartada en gris y tachada; destacado (3.6, 3.10). */
+.lt-ctx.propuesta .lt-barra,
+.lt-ctx.propuesta .lt-ctx-nodo {
+  stroke: var(--color-fg);
+  stroke-width: var(--width-lt-thin);
+  stroke-dasharray: var(--dash-lt-shared);
+}
+.lt-ctx.descartada .lt-barra,
+.lt-ctx.descartada .lt-ctx-nodo {
+  fill: var(--color-fg-muted);
+}
+.lt svg .lt-ctx.descartada .lt-ctx-txt {
+  text-decoration: line-through;
+}
+.lt-ctx.destacado .lt-barra,
+.lt-ctx.destacado .lt-ctx-nodo {
+  stroke: var(--color-fg);
+  stroke-width: var(--width-lt-ring);
+}
+.lt-cumple {
+  fill: var(--color-cal-birthday);
+  stroke: var(--color-lt-canvas);
+  stroke-width: var(--width-lt-thin);
+}
+.lt svg .lt-cumple-txt {
+  fill: var(--color-fg-muted);
+  font-size: var(--size-lt-text-small);
+}
+.lt-ctx.hover .lt-barra,
+.lt-ctx.hover .lt-ctx-nodo {
+  stroke: var(--color-fg);
+  stroke-width: var(--width-lt-thin);
+}
+.lt svg .lt-ctx-txt {
+  fill: var(--color-fg);
+}
+.lt svg .lt-ctx.era .lt-ctx-txt {
+  font-weight: var(--weight-semibold);
+}
+.lt svg .lt-muerte {
+  fill: var(--color-fg-muted);
+}
+.lt-corchete {
+  fill: none;
+  stroke: var(--color-border);
+  stroke-width: var(--width-lt-thin);
+}
+.lt-ctx-nodo {
+  fill: var(--color-lt-context);
+}
+.lt-ctx-nodo.festival {
+  fill: var(--color-cal-festival);
+}
+.lt-ctx-nodo.stellar {
+  fill: var(--color-cal-stellar);
+}
+.lt-ctx-nodo.birthday {
+  fill: var(--color-cal-birthday);
+}
+.lt-ctx-nodo.dated {
+  fill: var(--color-cal-dated);
+}
+
+/* La regla de dos pisos (3.5), el minimapa y el cursor. */
+.lt-regla-fondo {
+  fill: var(--color-surface);
+}
+.lt-regla-sep {
+  stroke: var(--color-border);
+  stroke-width: var(--width-lt-thin);
+}
+.lt-raya {
+  stroke: var(--color-tl-tick);
+  stroke-width: var(--width-lt-thin);
+}
+.lt-raya.mayor {
+  stroke: var(--color-tl-axis);
+}
+.lt svg .lt-regla-txt {
+  fill: var(--color-tl-date);
+}
+.lt svg .lt-regla-txt.arriba {
+  font-size: var(--size-lt-text-label);
+  font-weight: var(--weight-semibold);
+  fill: var(--color-tl-cap);
+}
+.lt-regla-corte {
+  fill: var(--color-lt-dead);
+}
+.lt svg .lt-regla-ondas {
+  font-size: var(--size-lt-text-label);
+  text-anchor: middle;
+}
+.lt-alfiler circle {
+  fill: var(--color-cal-last);
+}
+.lt-alfiler line {
+  stroke: var(--color-cal-last);
+  stroke-width: var(--width-lt-ring);
+}
+.lt-mini {
+  cursor: pointer;
+}
+.lt-mini-fondo {
+  fill: var(--color-muted);
+}
+.lt-mini-era {
+  fill: var(--color-lt-era);
+  fill-opacity: var(--opacity-lt-season);
+}
+.lt-mini-barra {
+  fill: var(--color-fg-muted);
+}
+.lt svg .lt-mini-corte {
+  text-anchor: middle;
+}
+.lt-mini-ventana {
+  fill: var(--color-lt-measure);
+  stroke: var(--color-fg);
+  stroke-width: var(--width-lt-thin);
+  cursor: grab;
+}
+.lt-cursor {
+  pointer-events: none;
+}
+.lt-cursor line {
+  stroke: var(--color-fg-muted);
+  stroke-width: var(--width-lt-thin);
+  stroke-dasharray: var(--dash-lt-guide);
+}
+.lt-cursor rect {
+  fill: var(--color-fg);
+}
+.lt svg .lt-cursor text {
+  fill: var(--color-bg);
+}
+
+/* El medidor (3.5). */
+.lt-medidor {
+  fill: var(--color-lt-measure);
+}
+.lt-medidor-borde {
+  stroke: var(--color-lt-measure-edge);
+  stroke-width: var(--width-lt-thin);
+}
+.lt-medidor-caja {
+  pointer-events: none;
+}
+.lt-medidor-caja rect {
+  fill: var(--color-surface);
+  stroke: var(--color-lt-measure-edge);
+  stroke-width: var(--width-lt-thin);
+}
+.lt svg .lt-medidor-caja text {
+  fill: var(--color-fg);
+}
+.lt svg .lt-medidor-caja text.fuerte {
+  font-size: var(--size-lt-text-label);
+  font-weight: var(--weight-semibold);
+}
+
+/* El Flujo (3.3): grupos por capítulo, la caja de cada decisión y los finales. */
+.lt svg .lt-flujo-titulo {
+  font-size: var(--size-lt-flow-title);
+  font-weight: var(--weight-bold);
+  fill: var(--color-fg);
+}
+.lt-grupo rect {
+  fill: var(--color-lt-group);
+  stroke: var(--color-border);
+  stroke-width: var(--width-lt-thin);
+}
+.lt-grupo.vacio rect {
+  stroke-dasharray: var(--dash-lt-guide);
+}
+.lt-decision {
+  cursor: pointer;
+}
+.lt-decision-caja {
+  fill: var(--color-surface);
+  stroke: var(--c);
+  stroke-width: var(--width-lt-ring);
+}
+.lt-decision.hover .lt-decision-caja {
+  stroke-width: var(--width-lt-halo);
+}
+.lt svg .lt-decision-nombre {
+  font-size: var(--size-lt-text-label);
+  font-weight: var(--weight-semibold);
+  fill: var(--color-fg);
+}
+.lt svg .lt-opcion {
+  font-size: var(--size-lt-text-label);
+  fill: var(--color-fg);
+}
+.lt svg .lt-fecha-txt {
+  fill: var(--color-tl-date);
+}
+.lt svg .lt-fecha-txt.atras {
+  fill: var(--color-lt-back);
+  font-weight: var(--weight-semibold);
+}
+.lt svg .lt-fecha-txt.sin {
+  font-style: italic;
+}
+
+/* Lo de HTML encima del lienzo: tarjetas, la tarjeta flotante y la vista previa (3.4, 3.9). */
+.lt-capa {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+}
+.lt-tarjeta {
+  position: absolute;
+  box-sizing: border-box;
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+  border: var(--border-width) solid var(--color-tl-chip-border);
+  border-top: var(--width-lt-line) solid var(--c);
+  border-radius: var(--radius-md);
+  background: var(--color-tl-chip-bg);
+  color: var(--color-tl-chip-text);
+  font-size: var(--text-xs);
+  box-shadow: var(--shadow-sm);
+  pointer-events: auto;
+  cursor: pointer;
+}
+.lt-tarjeta img {
+  flex: none;
+  width: 100%;
+  height: var(--size-lt-card-img);
+  object-fit: cover;
+}
+.lt-tarjeta.grande img {
+  flex: 1 1 auto;
+  min-height: 0;
+  height: auto;
+}
+.lt-tarjeta.hover {
+  box-shadow: var(--shadow-md);
+}
+.lt-tarjeta.foco {
+  outline: var(--width-lt-ring) solid var(--color-focus);
+}
+.lt-tarjeta.propuesta,
+.lt-tarjeta.borrador {
+  border-style: dashed;
+}
+.lt-tarjeta.descartada {
+  opacity: var(--opacity-lt-dim);
+}
+.lt-tarjeta-txt,
+.lt-flota-txt {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-1);
+  min-height: 0;
+  padding: var(--space-2);
+  overflow: hidden;
+}
+.lt-tarjeta-txt b,
+.lt-flota-txt b {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-size: var(--text-sm);
+}
+.lt-kicker {
+  color: var(--color-fg-muted);
+  font-weight: var(--weight-semibold);
+  text-transform: uppercase;
+}
+.lt-fecha {
+  color: var(--color-tl-date);
+}
+.lt-lugar {
+  color: var(--color-fg-muted);
+}
+.lt-linea {
+  color: var(--color-fg-muted);
+  font-style: italic;
+  overflow: hidden;
+}
+.lt-flota {
+  position: absolute;
+  z-index: var(--z-float);
+  box-sizing: border-box;
+  overflow: hidden;
+  border: var(--border-width) solid var(--color-border);
+  border-radius: var(--radius-md);
+  background: var(--color-surface);
+  color: var(--color-fg);
+  font-size: var(--text-xs);
+  box-shadow: var(--shadow-md);
+}
+.lt-flota.arriba {
+  transform: translateY(-100%);
+}
+.lt-flota img {
+  display: block;
+  width: 100%;
+  height: var(--size-lt-float-img);
+  object-fit: cover;
+}
+.lt-dist {
+  color: var(--color-link);
+}
+.lt-lista {
+  margin: 0;
+  padding-left: var(--space-4);
+}
+.lt-previa.pop {
+  margin-top: 0;
+  pointer-events: auto;
+  cursor: default;
+}
+.lt-previa img {
+  display: block;
+  width: 100%;
+  height: var(--size-lt-preview-img);
+  margin-bottom: var(--space-2);
+  border-radius: var(--radius-sm);
+  object-fit: cover;
+}
+.lt-previa-cuerpo {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-1);
+  margin-bottom: var(--space-2);
+  font-size: var(--text-sm);
+}
+.lt-previa-cuerpo p {
+  margin: 0;
+}
+
+/* La columna de nombres (3.2): fija al moverse. */
+.lt-nombres {
+  position: relative;
+  overflow: hidden;
+  background: var(--color-surface);
+  border-right: var(--border-width) solid var(--color-border);
+  font-size: var(--text-sm);
+}
+.lt-nombre-regla {
+  display: flex;
+  align-items: flex-start;
+  gap: var(--space-1);
+  box-sizing: border-box;
+  padding: var(--space-2);
+  font-size: var(--text-xs);
+}
+.lt-nombre {
+  position: absolute;
+  left: 0;
+  right: 0;
+  display: flex;
+  align-items: center;
+  gap: var(--space-1);
+  box-sizing: border-box;
+  white-space: nowrap;
+}
+.lt-nombre.pista {
+  padding: 0 var(--space-2);
+  border: 0;
+  background: transparent;
+  color: var(--color-fg-muted);
+  font-size: var(--text-xs);
+  text-align: left;
+  cursor: pointer;
+}
+.lt-nombre.pista:hover {
+  color: var(--color-fg);
+}
+/* 4d.4: cada pista, una franja con el mismo fondo alterno que su lado del lienzo; plegada, una franja fina. */
+.lt-nombre.pista {
+  align-items: flex-start;
+  padding-top: var(--space-1);
+}
+.lt-nombre.pista.fina {
+  align-items: center;
+  padding-top: 0;
+}
+.lt-nombre.pista.a {
+  background: var(--color-lt-track-a);
+}
+.lt-nombre.pista.b {
+  background: var(--color-lt-track-b);
+}
+.lt-nombre.vigente {
+  align-items: center;
+  padding: 0 var(--space-2);
+  background: var(--color-lt-head);
+  color: var(--color-fg-muted);
+  font-size: var(--text-xs);
+  font-weight: var(--weight-semibold);
+}
+.lt-nombres-pistas {
+  position: absolute;
+  left: 0;
+  right: 0;
+  overflow: hidden;
+}
+.lt-nombres-carriles {
+  position: absolute;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  overflow: hidden;
+}
+.lt-nombre.historia {
+  padding-left: var(--space-2);
+  background: var(--color-lt-head);
+}
+.lt-nombre.ruta {
+  height: var(--size-lt-name-row);
+  padding-right: var(--space-2);
+  border-radius: var(--radius-sm);
+}
+.lt-nombre.ruta.hover {
+  background: var(--color-muted);
+}
+.lt-nombre.ruta.actual .lt-nombre-txt {
+  font-weight: var(--weight-semibold);
+}
+.lt-nombre.ruta.propuesta .lt-nombre-txt {
+  color: var(--color-fg-muted);
+  font-style: italic;
+}
+.lt-guia-arbol {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  border-left: var(--border-width) solid var(--color-border);
+}
+.lt-puntos {
+  display: inline-flex;
+  flex: none;
+  gap: var(--width-lt-ring);
+}
+.lt-punto {
+  display: inline-block;
+  flex: none;
+  width: var(--size-lt-dot);
+  height: var(--size-lt-dot);
+  border-radius: var(--radius-full);
+}
+.lt-nombre-txt {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.lt-sin {
+  font-size: var(--text-xs);
+}
+
+/* El indicador de nivel y la nota de la maqueta. */
+.lt-indicador {
+  position: absolute;
+  right: var(--space-2);
+  bottom: var(--space-2);
+  padding: var(--space-1) var(--space-2);
+  border: var(--border-width) solid var(--color-border);
+  border-radius: var(--radius-sm);
+  background: var(--color-surface);
+  font-size: var(--text-xs);
+  pointer-events: none;
+}
+.lt-nota {
+  position: absolute;
+  left: calc(var(--width-lt-names) + var(--space-2));
+  bottom: var(--space-2);
+  max-width: 50%;
+  padding: var(--space-1) var(--space-2);
+  border: var(--border-width) dashed var(--color-maqueta);
+  border-radius: var(--radius-sm);
+  background: var(--color-surface);
+  font-size: var(--text-xs);
+  pointer-events: none;
+}
+
+/* Herramientas (3.12) y la barra de la maqueta. */
+.lt-ir-ultima {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-1);
+  justify-self: start;
+}
+.lt-checks {
+  flex-wrap: wrap;
+}
+.lt-ruta-fila {
+  display: flex;
+  align-items: center;
+  gap: var(--space-1);
+  padding: var(--space-1) 0;
+  font-size: var(--text-sm);
+}
+.lt-pregunta {
+  display: inline-flex;
+  align-items: center;
+  padding-left: var(--space-1);
+  border-left: var(--border-width) dashed var(--color-maqueta);
+}
+.lt-pregunta-n {
+  padding: 0 var(--space-1);
+  color: var(--color-maqueta);
+  font-size: var(--text-xs);
+  font-weight: var(--weight-semibold);
+}
+
+/* 4d.3 · Clic derecho (3.10) y la ventana de Dividir o Unir. */
+.lt-menu.pop,
+.lt-dialogo.pop {
+  margin-top: 0;
+  pointer-events: auto;
+  cursor: default;
+}
+.lt-menu.pop {
+  display: flex;
+  flex-direction: column;
+  padding: var(--space-1);
+}
+.lt-menu-cab {
+  padding: var(--space-1) var(--space-2) var(--space-2);
+  color: var(--color-fg-muted);
+  font-size: var(--text-xs);
+}
+.lt-menu-item {
+  padding: var(--space-1) var(--space-2);
+  border: 0;
+  border-radius: var(--radius-sm);
+  background: transparent;
+  color: var(--color-fg);
+  font: inherit;
+  font-size: var(--text-sm);
+  text-align: left;
+  cursor: pointer;
+}
+.lt-menu-item:hover:not(:disabled) {
+  background: var(--color-muted);
+}
+.lt-menu-item:disabled {
+  color: var(--color-fg-muted);
+  cursor: default;
+}
+.lt-menu-sep {
+  margin: var(--space-1) 0;
+  border-top: var(--border-width) solid var(--color-border);
+}
+.lt-menu-fila {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-1);
+  padding: var(--space-1) var(--space-2);
+  font-size: var(--text-sm);
+}
+.lt-muestras {
+  display: inline-flex;
+  gap: var(--space-1);
+}
+.lt-muestra {
+  width: var(--size-lt-dot);
+  height: var(--size-lt-dot);
+  padding: var(--space-1);
+  border: var(--border-width) solid var(--color-border);
+  border-radius: var(--radius-full);
+  cursor: pointer;
+}
+.lt-dialogo-campos {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-1);
+  margin-bottom: var(--space-2);
+}
+.lt-dialogo-pre {
+  margin: 0 0 var(--space-2);
+  padding: var(--space-2);
+  border-radius: var(--radius-sm);
+  background: var(--color-muted);
+  font-size: var(--text-xs);
+  white-space: pre-wrap;
+}
+.lt-dialogo-aviso {
+  color: var(--color-warn);
+}
+
+/* La columna de nombres: plegar una historia, arrastrar una fila, el carril resumen. */
+.lt-plegar-historia {
+  display: inline-flex;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  color: var(--color-fg-muted);
+  cursor: pointer;
+}
+.lt-nombre.ruta.arrastrable {
+  cursor: grab;
+}
+.lt-nombre.ruta.arrastrando {
+  z-index: 1;
+  background: var(--color-muted);
+  box-shadow: var(--shadow-sm);
+  cursor: grabbing;
+}
+.lt-nombre.ruta.resumen .lt-nombre-txt {
+  color: var(--color-fg-muted);
+  font-style: italic;
+}
+
+/* Herramientas › Resaltar y Rutas (3.12). */
+.lt-buscar-res {
+  display: flex;
+  flex-direction: column;
+}
+.lt-buscar-fila {
+  padding: var(--space-1) var(--space-2);
+  border: 0;
+  border-radius: var(--radius-sm);
+  background: transparent;
+  color: var(--color-fg);
+  font: inherit;
+  font-size: var(--text-sm);
+  text-align: left;
+  cursor: pointer;
+}
+.lt-buscar-fila:hover {
+  background: var(--color-muted);
+}
+.lt-rutas-panel {
+  grid-template-columns: minmax(0, 1fr);
+}
+.lt-rutas-panel .lt-ruta-fila {
+  gap: var(--space-1);
+  min-width: 0;
+  padding: 0;
+}
+.lt-ruta-nombre {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.lt-ruta-fila.oculta .lt-ruta-nombre {
+  color: var(--color-fg-muted);
+  text-decoration: line-through;
+}
+.tool-form .lt-trazo.select {
+  flex: none;
+  width: auto;
+  padding-top: 0;
+  padding-bottom: 0;
+  font-size: var(--text-xs);
+}
+.lt-sin-ubicar {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: var(--space-1);
+  padding: var(--space-1) 0;
+  border-top: var(--border-width) solid var(--color-border);
+}
+
+/* «Ver archivo»: el antes y el después de lo que escribe una acción. */
+.lt-diff {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: var(--space-2);
+  margin-bottom: var(--space-4);
+}
+.lt-diff pre {
+  margin: 0;
+  white-space: pre-wrap;
+}
+.lt-diff-quita {
+  background: var(--color-diff-del);
+  text-decoration: line-through;
+}
+.lt-diff-suma {
+  background: var(--color-diff-add);
+}
+
+/* El bloque «Recorrido» de una ficha (§7.6), cuando se abre desde la timeline. */
+.lt-recorrido {
+  margin-bottom: var(--space-4);
+}
+.lt-recorrido .lt-lista {
+  margin-bottom: var(--space-2);
+  font-size: var(--text-sm);
+}
+
+/* ── Vertical (4d.4, BRIEF-TIMELINE 3.3): la fila fija de nombres arriba y la Infografía ─────────────────────────── */
+.lt.vertical {
+  grid-template-columns: minmax(0, 1fr);
+}
+.lt.vertical .lt-nombres {
+  display: none;
+}
+.lt.vertical .lt-indicador {
+  left: var(--space-2);
+}
+.lt .lt-cabecera-fila {
+  fill: var(--color-lt-head);
+}
+.lt-nombre-v text,
+.lt-historia-v {
+  fill: var(--color-fg);
+  font-size: var(--size-lt-text-label);
+}
+.lt-nombre-v.actual text {
+  font-weight: var(--weight-semibold);
+}
+.lt-nombre-v.hover text {
+  text-decoration: underline;
+}
+.lt-nombre-v.propuesta text,
+.lt-nombre-v.resumen text {
+  fill: var(--color-fg-muted);
+  font-style: italic;
+}
+.lt .lt-historia-v {
+  font-weight: var(--weight-semibold);
+}
+.lt-plegar-v,
+.lt-pista-ini {
+  cursor: pointer;
+}
+.lt .lt-pista-ini text {
+  fill: var(--color-fg-muted);
+  font-size: var(--size-lt-text-small);
+  font-weight: var(--weight-semibold);
+}
+.lt .lt-eje-v {
+  fill: var(--color-fg-muted);
+}
+.lt-aviso-bloque.vertical {
+  flex-direction: column;
+  align-items: flex-start;
+}
+.lt-svg.infografia {
+  cursor: default;
+}
+.lt-info-hilo {
+  stroke-width: var(--width-lt-thin);
+  opacity: var(--opacity-lt-faint);
+}
+.lt .lt-numerado .lt-forma {
+  fill: var(--c);
+  stroke: var(--color-lt-canvas);
+  stroke-width: var(--width-lt-ring);
+}
+.lt .lt-numerado .lt-num-txt,
+.lt .lt-num-txt {
+  fill: var(--color-lt-canvas);
+  font-size: var(--size-lt-text-small);
+  font-weight: var(--weight-semibold);
+}
+.lt-num {
+  position: absolute;
+  top: var(--space-1);
+  left: var(--space-1);
+  min-width: var(--size-lt-name-row);
+  padding: 0 var(--space-1);
+  border-radius: var(--radius-full);
+  background: var(--c);
+  color: var(--color-lt-canvas);
+  font-size: var(--text-sm);
+  font-weight: var(--weight-semibold);
+  text-align: center;
+  z-index: 1;
+}
+.lt svg .lt-flujo-titulo.chico {
+  font-size: var(--size-lt-text-label);
+}
+.lt-tarjeta.numerada:not(.con-imagen) .lt-tarjeta-txt {
+  padding-top: calc(var(--size-lt-name-row) + var(--space-2));
+}
+
+/* ── Diseños (4d.4, BRIEF-TIMELINE 3.11): miniaturas, propios y la ventana «Duplicar y ajustar…» ─────────────────── */
+:root {
+  /* propuesto: el ancho de la columna plegada de Herramientas y la reducción de la densidad compacta. */
+  --size-lt-rail: 56px;
+  --ratio-lt-compact: 0.76;
+}
+.lt-minis {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: var(--space-2);
+}
+.lt-minis.propios {
+  grid-template-columns: minmax(0, 1fr);
+}
+.lt-diseno {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-1);
+  padding: var(--space-1);
+  border: var(--border-width) solid var(--color-border);
+  border-radius: var(--radius-sm);
+}
+.lt-diseno.actual {
+  border-color: var(--color-accent);
+  box-shadow: 0 0 0 var(--width-lt-thin) var(--color-accent);
+}
+.lt-mini {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-1);
+  padding: 0;
+  border: 0;
+  background: transparent;
+  color: var(--color-fg);
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+.lt-mini-nombre {
+  font-size: var(--text-sm);
+  font-weight: var(--weight-semibold);
+}
+.lt-mini-dibujo.lt {
+  display: block;
+  flex: none;
+  overflow: hidden;
+  border-radius: var(--radius-sm);
+  pointer-events: none;
+}
+.lt-mini-dibujo.lt {
+  aspect-ratio: 16 / 10;
+  background: var(--color-lt-canvas);
+}
+.lt-mini-dibujo svg {
+  display: block;
+  width: 100%;
+  height: 100%;
+}
+.lt-diseno-pie {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-1);
+}
+.lt-diseno-hoy {
+  flex: 1 0 100%;
+  color: var(--color-fg-muted);
+  font-size: var(--text-xs);
+}
+.lt-diseno-nombre {
+  flex: 1 0 100%;
+}
+.lt-diseno-acciones {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-1);
+  margin-top: var(--space-2);
+}
+.lt-info-tarjeta {
+  fill: var(--color-surface);
+  stroke: var(--color-border);
+  stroke-width: var(--width-lt-thin);
+}
+.lt-conector.punteado {
+  stroke-dasharray: var(--dash-lt-guide);
+}
+.lt .lt-num-nodo {
+  fill: var(--color-lt-canvas);
+  font-size: var(--size-lt-text-small);
+  font-weight: var(--weight-semibold);
+  pointer-events: none;
+}
+.lt .lt-num-nodo.chico {
+  font-size: var(--size-lt-text-small);
+  letter-spacing: -0.05em;
+}
+.lt-archivo {
+  color: var(--color-fg-muted);
+  font-size: var(--text-xs);
+}
+.lt-ventana.pop {
+  position: absolute;
+  max-height: calc(100% - var(--space-4));
+  margin-top: 0;
+  overflow: auto;
+  pointer-events: auto;
+  cursor: default;
+}
+.lt-ventana-fila {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-1);
+  margin-bottom: var(--space-2);
+}
+.lt-ventana-fila .select {
+  width: 100%;
+}
+
+/* La columna plegada de Herramientas (3.12). */
+.shell.herr-plegada {
+  --tools-w: var(--size-lt-rail);
+}
+.shell.herr-plegada .tools {
+  overflow: visible;
+  z-index: 2;
+}
+.lt-rail {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: var(--space-1);
+  padding: var(--space-2) 0;
+}
+.lt-rail-sep {
+  align-self: stretch;
+  margin: var(--space-1) var(--space-2);
+  border-top: var(--border-width) solid var(--color-border);
+}
+.lt-rail-btn {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: var(--space-1);
+  width: calc(100% - var(--space-2));
+  padding: var(--space-1);
+  border: 0;
+  border-radius: var(--radius-sm);
+  background: transparent;
+  color: var(--color-fg-muted);
+  font: inherit;
+  cursor: pointer;
+}
+.lt-rail-btn:hover {
+  background: var(--color-muted);
+  color: var(--color-fg);
+}
+.lt-rail-txt {
+  font-size: var(--text-xs);
+}
+.lt-rail-menu.pop {
+  position: absolute;
+  left: auto;
+  right: 100%;
+  width: auto;
+  display: flex;
+  flex-direction: column;
+  min-width: calc(var(--size-lt-col) * 0.9);
+  margin: 0 var(--space-1) 0 0;
+  padding: var(--space-1);
+}
+.lt-rail-menu .lt-menu-item[aria-pressed='true'] {
+  font-weight: var(--weight-semibold);
+}
